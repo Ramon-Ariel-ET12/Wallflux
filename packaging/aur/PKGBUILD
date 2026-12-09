@@ -62,7 +62,7 @@ makedepends=(
 install=wallflux.install
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz"
         "vendor-$pkgver.tar.xz::$url/releases/download/v$pkgver/vendor-$pkgver.tar.xz")
-sha256sums=('45c76d11eea4d511a203ddf033f775136040a247dc3ba7d59a120fc8ece74c89'
+sha256sums=('c6cd79849cd1e952eb1d963d294be37209e06f08554b017b2c2d24ac50e67478'
             '9606893a9167b221adb9fd49f095bdf3a351f7fb261920b596f220d942e6080a')
 
 prepare() {
