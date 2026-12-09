@@ -1,0 +1,198 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: fmt, clippy, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Tests (all features, live backend)
+        run: cargo test --workspace --all-features
+
+      - name: Release build
+        run: cargo build --workspace --release --locked
+
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  package:
+    name: makepkg (Arch)
+    needs: test
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    defaults:
+      run:
+        working-directory: packaging/aur
+    steps:
+      - name: Install base-devel, rust and namcap
+        working-directory: /
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --needed --noconfirm base-devel rust namcap pacman-contrib git sudo
+
+      - uses: actions/checkout@v4
+
+      # makepkg refuses to run as root, so the build runs as a normal user.
+      - name: Prepare the builder user
+        working-directory: /
+        run: |
+          useradd -m builder
+          chown -R builder: "${GITHUB_WORKSPACE}"
+
+      - name: .SRCINFO is up to date
+        run: |
+          su builder -c "cd '${GITHUB_WORKSPACE}/packaging/aur' && makepkg --printsrcinfo" \
+            | diff -u .SRCINFO -
+
+      # Build from *this* commit, not from the published release asset, so a
+      # packaging break is caught on the commit that causes it. The assets are
+      # produced exactly like packaging/release.sh does it.
+      - name: Build the package
+        working-directory: /
+        run: |
+          cat > /tmp/build-pkg.sh <<'SCRIPT'
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+              --exclude=./.git --exclude=./target --exclude=./packaging/aur \
+              --exclude=./vendor --exclude=./.cargo \
+              --transform="s,^\./,wallflux-$pkgver/," \
+              -czf "packaging/aur/wallflux-$pkgver.tar.gz" .
+          cargo vendor --locked --versioned-dirs vendor >/dev/null 2>&1
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+              -cf - vendor | xz -9 -T0 > "packaging/aur/vendor-$pkgver.tar.xz"
+          rm -rf vendor
+          cd packaging/aur
+          updpkgsums
+          makepkg -Ccf
+          SCRIPT
+          chown builder: /tmp/build-pkg.sh
+          su builder -c 'bash /tmp/build-pkg.sh'
+
+      - name: namcap
+        run: |
+          namcap PKGBUILD
+          namcap ./*.pkg.tar.zst
+
+      - name: Install the package and run the binaries
+        working-directory: /
+        run: |
+          pacman -U --noconfirm "${GITHUB_WORKSPACE}"/packaging/aur/*.pkg.tar.zst
+          pacman -Qi wallflux
+          wallflux --version
+          wallfluxd run --help
+          test -f /usr/lib/systemd/user/wallflux.service
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wallflux-package
+          path: packaging/aur/*.pkg.tar.zst
+          if-no-files-found: error
+
+  release-assets:
+    name: release assets match the tag
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # The AUR package hashes the release tarball, so both the published asset
+      # and the tagged source must agree with the PKGBUILD. The gzip bytes are
+      # not compared: deflate output depends on the zlib build, so the archives
+      # are compared by content instead.
+      - name: Rebuild the source archive from the tag
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          git archive --format=tar.gz --prefix="wallflux-$pkgver/" \
+            -o "/tmp/wallflux-$pkgver.tar.gz" "v$pkgver"
+
+      - name: Download the published assets
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v$pkgver"
+          curl -fsSL -o "/tmp/published-$pkgver.tar.gz" "$url/wallflux-$pkgver.tar.gz"
+          curl -fsSL -o "/tmp/published-vendor-$pkgver.tar.xz" "$url/vendor-$pkgver.tar.xz"
+
+      - name: Compare with the PKGBUILD checksums
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          cd packaging/aur
+          # `makepkg` only exists in the Arch job; read the two checksums straight
+          # from the PKGBUILD. They are the only 64-character hex strings there.
+          mapfile -t expected < <(grep -oE '[0-9a-f]{64}' PKGBUILD)
+          test "${#expected[@]}" -eq 2
+          actual_src=$(sha256sum "/tmp/published-$pkgver.tar.gz" | cut -d' ' -f1)
+          actual_vendor=$(sha256sum "/tmp/published-vendor-$pkgver.tar.xz" | cut -d' ' -f1)
+          echo "published source : $actual_src"
+          echo "PKGBUILD source  : ${expected[0]}"
+          echo "published vendor : $actual_vendor"
+          echo "PKGBUILD vendor  : ${expected[1]}"
+          test "$actual_src" = "${expected[0]}"
+          test "$actual_vendor" = "${expected[1]}"
+
+      - name: Compare the published source with the tag
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          # Compare the uncompressed payload, not the gzip stream.
+          tar xzf "/tmp/published-$pkgver.tar.gz" -O | sha256sum | cut -d' ' -f1 > /tmp/published.payload
+          tar xzf "/tmp/wallflux-$pkgver.tar.gz" -O | sha256sum | cut -d' ' -f1 > /tmp/rebuilt.payload
+          echo "published payload: $(cat /tmp/published.payload)"
+          echo "rebuilt payload  : $(cat /tmp/rebuilt.payload)"
+          cmp /tmp/published.payload /tmp/rebuilt.payload
+
+      - name: Check the vendored crates match Cargo.lock
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          tar xJf "/tmp/published-vendor-$pkgver.tar.xz" -C /tmp
+          rm -rf /tmp/vendor-check
+          cargo vendor --locked --versioned-dirs /tmp/vendor-check > /dev/null
+          diff -r /tmp/vendor /tmp/vendor-check

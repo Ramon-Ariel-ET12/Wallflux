@@ -1,0 +1,24 @@
+[Unit]
+Description=Wallflux wallpaper, palette and theme daemon
+Documentation=https://github.com/Ramon-Ariel-ET12/Wallflux
+# Part of the graphical session: the compositor must be up before the daemon
+# binds its layer-shell surface.
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+# The daemon talks to the compositor, so it needs these in its environment.
+# PassEnvironment copies them from the *user manager*; a compositor started
+# from a TTY does not put them there. In that case run once per session
+#   systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+# or start wallfluxd from the compositor's own autostart instead.
+PassEnvironment=WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR
+ExecStart=/usr/bin/wallfluxd run --foreground
+Restart=on-failure
+RestartSec=2
+# A stale socket from a killed instance must not block startup.
+ExecStartPre=-/usr/bin/rm -f %t/wallflux/wallflux.sock
+
+[Install]
+WantedBy=graphical-session.target

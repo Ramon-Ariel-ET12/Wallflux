@@ -1,0 +1,128 @@
+# Wallflux configuration — every key is optional; the values below are the
+# defaults. Wallflux ships no templates and knows nothing about GTK, kitty,
+# quickshell, ags, noctalia, waybar or zellij: it renders the files *you*
+# declare. Copy the entries that fit your desktop, or start with a two-line
+# config (see "Minimal" at the bottom).
+#
+# Standard location: $XDG_CONFIG_HOME/wallflux/config.toml
+# (~/.config/wallflux/config.toml). Override the path with $WALLFLUX_CONFIG.
+# Leading ~ in any path is expanded against $HOME; a relative path is resolved
+# against the directory holding this file.
+
+[daemon]
+autostart_theme = true    # run the palette+theme chain on wallpaper change
+
+[wallpaper]
+# dir = "~/.config/wallflux/wallpapers"   # default: $XDG_CONFIG_HOME/wallflux/wallpapers
+preload_threads = 0       # 0 = one per CPU
+transition = "slide"      # slide | fade | none (alias: cut)
+duration_ms = 200         # switch animation length, 50..2000 ms at 60 fps
+
+[palette]
+mode = "dark"             # dark | light | auto (auto follows image brightness)
+scheme = ""               # empty = engine default (tonal-spot style)
+contrast = 0.0
+cache = true              # cache by image bytes; a hit skips decoding (~15 ms)
+
+[theme]
+variant_mode = "auto"     # who owns the desktop light/dark preference:
+                          #   auto   = a running shell (quickshell, ags, noctalia)
+                          #            owns it; wallflux only writes it when none
+                          #            is running
+                          #   daemon = wallflux always writes gsettings color-scheme
+                          #   none   = never write it (a shell/user owns it)
+icons = true              # gsettings icon-theme (needs $WALLFLUX_ICON_THEME)
+cursor = true             # gsettings + hyprctl cursor (needs $WALLFLUX_CURSOR_THEME)
+# kdeglobals = "~/.config/kdeglobals"       # for entries with kdeglobals = "..."
+# zellij_config = "~/.config/zellij/config.kdl"   # for entries with zellij_select
+
+# ===========================================================================
+# Templates — the whole theme layer. One entry per file:
+#
+#   input_path     source file. Any UTF-8 text file works (.css, .json, .lua,
+#                  .kdl, .scss, no extension); only the {{ … }} keywords matter.
+#                  Empty = `$WALLFLUX_TEMPLATES`, else
+#                  ~/.config/wallflux/templates/<name> (or <name>.<any>).
+#   output_path    destination. Omit it and the entry is an include-only
+#                  partial: rendered for `{% include "name" %}`, never written.
+#   index          render order, lower first (default 0, ties by name)
+#   in_place       rewrite keeping the inode, so a file watcher keeps its watch
+#   kdeglobals     after writing, set ColorScheme=<value> in kdeglobals
+#   zellij_select  after writing, select theme "<value>" in zellij's config.kdl
+#   pre_hook       `sh -c` command run when the rendered bytes change, before
+#   post_hook      same, after the write
+#
+# Hooks fire only when the output actually changes, so a reload hook is free on
+# an unchanged workspace switch.
+#
+# Context available in a template:
+#   {{ mode }} {{ is_dark_mode }} {{ scheme }} {{ image }}
+#   {{ colors.<role>.hex }}        (also hex_stripped, rgb, rgba, hsl, red,
+#                                   green, blue; .default/.dark/.light nest)
+#   {{ base16.base00.hex }} … {{ base16.base0F.hex }}
+#   filters: lighten(c, amt) darken(c, amt) mix(a, b, amt) text_on(bg)
+# An undefined variable is an error, so a typo cannot produce a broken file.
+#
+# ---------------------------------------------------------------------------
+# Examples — uncomment and adapt. These are NOT active defaults.
+#
+# Hyprland role palette (compositor config reads it):
+# [templates.hypr_lua]
+# input_path = "~/.config/wallflux/templates/hypr_lua.lua"
+# output_path = "~/.config/hypr/generated/color.lua"
+# post_hook = "hyprctl reload"
+#
+# GTK applications:
+# [templates.gtk3]
+# input_path = "~/.config/wallflux/templates/gtk3.css"
+# output_path = "~/.config/gtk-3.0/gtk.css"
+# [templates.gtk4]
+# input_path = "~/.config/wallflux/templates/gtk4.css"
+# output_path = "~/.config/gtk-4.0/gtk.css"
+#
+# Qt (qt6ct reads the palette):
+# [templates.qt6ct]
+# input_path = "~/.config/wallflux/templates/qt6ct.conf"
+# output_path = "~/.config/qt6ct/colors/wallflux.conf"
+#
+# KDE colour scheme + the kdeglobals pointer:
+# [templates.kde]
+# input_path = "~/.config/wallflux/templates/kde.colors"
+# output_path = "~/.local/share/color-schemes/wallflux.colors"
+# kdeglobals = "Wallflux"
+#
+# A bar palette (quickshell, ags, noctalia, waybar+scss): written in place so
+# the bar's file watcher reloads it live.
+# [templates.panel_scss]
+# input_path = "~/.config/wallflux/templates/shell.scss"
+# output_path = "~/.cache/wallflux/colors.scss"
+# in_place = true
+#
+# A JSON palette for a shell that prefers data over SCSS:
+# [templates.panel_json]
+# input_path = "~/.config/wallflux/templates/shell.json"
+# output_path = "~/.cache/wallflux/colors-shell.json"
+#
+# Terminal emulator (kitty, alacritty, foot, …) + reload:
+# [templates.kitty]
+# input_path = "~/.config/wallflux/templates/kitty.conf"
+# output_path = "~/.config/kitty/wallflux.conf"
+# post_hook = "pkill -USR1 kitty"
+#
+# zellij theme + selection:
+# [templates.zellij]
+# input_path = "~/.config/wallflux/templates/zellij.kdl"
+# output_path = "~/.config/zellij/themes/wallflux.kdl"
+# zellij_select = "wallflux"
+#
+# A shared partial, used by the entries above with {% include "css_vars" %}:
+# [templates.css_vars]
+# input_path = "~/.config/wallflux/templates/vars.css"
+#
+# ===========================================================================
+# Minimal: no templates at all. The palette engine still works
+# (`wallflux palette get`, `wallflux palette render '…'`) and nothing on disk
+# changes:
+#
+# [palette]
+# mode = "dark"

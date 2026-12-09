@@ -1,0 +1,23 @@
+pkgbase = wallflux
+	pkgdesc = Wallpaper painter, palette and theme engine for wlroots compositors
+	pkgver = 0.1.2
+	pkgrel = 1
+	url = https://github.com/Ramon-Ariel-ET12/Wallflux
+	install = wallflux.install
+	arch = x86_64
+	license = MIT
+	makedepends = cargo
+	makedepends = rust
+	depends = glibc
+	depends = libgcc
+	optdepends = glib2: gsettings - light/dark scheme, icon and cursor themes
+	optdepends = mpvpaper: animated (GIF/video) wallpapers
+	optdepends = ffmpeg: poster frame extracted from a video wallpaper
+	optdepends = hyprland: workspace-aware repaints and the cursor theme via hyprctl
+	optdepends = libnotify: one notification listing the theme components that failed
+	source = wallflux-0.1.2.tar.gz::https://github.com/Ramon-Ariel-ET12/Wallflux/releases/download/v0.1.2/wallflux-0.1.2.tar.gz
+	source = vendor-0.1.2.tar.xz::https://github.com/Ramon-Ariel-ET12/Wallflux/releases/download/v0.1.2/vendor-0.1.2.tar.xz
+	sha256sums = 45c76d11eea4d511a203ddf033f775136040a247dc3ba7d59a120fc8ece74c89
+	sha256sums = 9606893a9167b221adb9fd49f095bdf3a351f7fb261920b596f220d942e6080a
+
+pkgname = wallflux

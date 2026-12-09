@@ -1,0 +1,125 @@
+# Maintainer: Ramon-Ariel-ET12 <128050805+Ramon-Ariel-ET12@users.noreply.github.com>
+#
+# Release procedure (both assets belong to the same tag):
+#   1. Commit the tree, then tag it:  git tag -a v$pkgver -m "$pkgver"
+#   2. Create the tarballs and refresh the checksums and .SRCINFO:
+#         packaging/release.sh
+#      It refuses a dirty tree, runs `git archive` on the tag (`.gitattributes`
+#      keeps packaging/aur out of the archive so the PKGBUILD cannot hash
+#      itself), vendors the crates, and regenerates this file's sha256sums plus
+#      .SRCINFO.
+#   3. Attach BOTH tarballs to the GitHub release v$pkgver:
+#         wallflux-$pkgver.tar.gz   the tagged source (`git archive`)
+#         vendor-$pkgver.tar.xz     `cargo vendor --locked` of the same tag
+#   4. Commit PKGBUILD + .SRCINFO to the AUR repository.
+#
+# The checksums below refer to the assets of the v$pkgver GitHub release; they
+# were verified by `makepkg` downloading them from that URL. Never replace an
+# asset that has already been published for a tag: the gzip stream depends on
+# the zlib build, so regenerating the same tree can produce different bytes and
+# would invalidate this checksum for everyone.
+#
+# The build is offline: `vendor-$pkgver.tar.xz` is unpacked alongside the source
+# and `.cargo/config.toml` points cargo at it, so `build()` and `check()` never
+# touch crates.io.
+
+_gh="Ramon-Ariel-ET12"
+_repo="https://github.com/${_gh}/Wallflux"
+
+pkgname=wallflux
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Wallpaper painter, palette and theme engine for wlroots compositors"
+# Only x86_64 has been built and run; aarch64 is plausible but unverified, so it
+# is not claimed here.
+arch=('x86_64')
+url="$_repo"
+license=('MIT')
+depends=(
+  'glibc'
+  # Rust binaries link libgcc_s (panic=unwind); `libgcc` provides it. Verify
+  # with `ldd target/release/wallfluxd`.
+  'libgcc'
+  # No `wayland` package: wayland-client 0.31 uses its pure-Rust backend, so the
+  # live build links no libwayland-client (verified with `ldd` on a binary that
+  # contains zwlr_layer_shell_v1).
+)
+# Everything the daemon shells out to is optional and best-effort: a missing
+# tool skips that stage and reports it, it never breaks the rest. See
+# docs/integrations.md. `zellij` and KDE need no package: those integrations
+# only edit a file.
+optdepends=(
+  'glib2: gsettings - light/dark scheme, icon and cursor themes'
+  'mpvpaper: animated (GIF/video) wallpapers'
+  'ffmpeg: poster frame extracted from a video wallpaper'
+  'hyprland: workspace-aware repaints and the cursor theme via hyprctl'
+  'libnotify: one notification listing the theme components that failed'
+)
+makedepends=(
+  'cargo'
+  'rust'
+)
+install=wallflux.install
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz"
+        "vendor-$pkgver.tar.xz::$url/releases/download/v$pkgver/vendor-$pkgver.tar.xz")
+sha256sums=('45c76d11eea4d511a203ddf033f775136040a247dc3ba7d59a120fc8ece74c89'
+            '9606893a9167b221adb9fd49f095bdf3a351f7fb261920b596f220d942e6080a')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  # Build from the vendored crates instead of the network.
+  mkdir -p .cargo
+  cat > .cargo/config.toml <<-EOF
+	[source.crates-io]
+	replace-with = "vendored-sources"
+
+	[source.vendored-sources]
+	directory = "$srcdir/vendor"
+	EOF
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  # Rust embeds the absolute path of every source file it can panic in, which
+  # would otherwise leave `$srcdir` inside the binaries (makepkg warns about it)
+  # and makes the package non-reproducible across build directories.
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/wallflux"
+  # The daemon needs the `live` feature: without it, it runs degraded
+  # (assignments, palette and theme work; no pixels reach the screen).
+  # `--locked` only: `--frozen` would also be fine here because the sources are
+  # vendored, but --locked keeps the intent obvious.
+  cargo build --release --locked --offline \
+    -p wf_daemon --features live \
+    -p wf_cli
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/wallflux"
+  # The package version is hand-maintained; fail loudly when it drifts from the
+  # workspace version instead of shipping a mis-versioned package.
+  grep -q "^version = \"$pkgver\"" Cargo.toml || {
+    echo "pkgver ($pkgver) does not match Cargo.toml" >&2
+    return 1
+  }
+  # The tests sandbox themselves (temp HOME/XDG dirs, stub PATH): no compositor,
+  # display or network is needed.
+  cargo test --release --locked --offline --workspace --features wf_daemon/live
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/wallflux "$pkgdir/usr/bin/wallflux"
+  install -Dm755 target/release/wallfluxd "$pkgdir/usr/bin/wallfluxd"
+
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  # Documentation only: never dropped into $HOME or /etc, so an upgrade cannot
+  # overwrite a user's configuration.
+  install -Dm644 packaging/config.toml.example "$pkgdir/usr/share/doc/$pkgname/config.toml.example"
+  install -Dm644 packaging/wallflux.service "$pkgdir/usr/lib/systemd/user/wallflux.service"
+
+  install -d "$pkgdir/usr/share/doc/$pkgname/docs"
+  install -m644 docs/*.md "$pkgdir/usr/share/doc/$pkgname/docs/"
+}

@@ -1,0 +1,16 @@
+[package]
+name = "wf_cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "wallflux"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+wf_ipc = { path = "../wf_ipc" }
+wf_config = { path = "../wf_config" }

@@ -1,0 +1,4 @@
+# The AUR package directory carries the PKGBUILD whose checksum hashes the
+# release tarball. Keeping it out of `git archive` removes that circularity:
+# the archive is independent of the packaging metadata it ships beside.
+packaging/aur export-ignore

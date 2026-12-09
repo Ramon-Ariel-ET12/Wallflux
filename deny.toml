@@ -1,0 +1,23 @@
+# cargo-deny policy: permissive-only distribution.
+[bans]
+multiple-versions = "warn"
+# Workspace path dependencies have no version requirement by design.
+wildcards = "allow"
+
+[licenses]
+# Licenses not on this list fail the check.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  "0BSD",
+  "Apache-2.0 WITH LLVM-exception",
+]
+confidence-threshold = 0.8
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

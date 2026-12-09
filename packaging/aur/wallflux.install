@@ -1,0 +1,29 @@
+post_install() {
+  cat <<'EOF'
+Wallflux is a per-user daemon: it paints a layer-shell surface on your
+compositor and writes theme files into your own $HOME. Do not run it as root.
+
+  Configuration: ~/.config/wallflux/config.toml
+                 (start from /usr/share/doc/wallflux/config.toml.example;
+                  Wallflux ships no templates - you declare every output)
+  Wallpapers:    ~/.config/wallflux/wallpapers
+  Status:        wallflux status
+
+The package installs, but does not enable or start, a systemd user unit.
+Enable it for your user session, or start wallfluxd from your compositor's
+autostart instead:
+
+  systemctl --user enable --now wallflux.service
+  systemctl --user status wallflux.service
+  journalctl --user -u wallflux.service -f
+
+If your compositor was started from a TTY, its environment is not in the user
+manager. Import it once per session before starting the unit:
+
+  systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+EOF
+}
+
+post_upgrade() {
+  post_install
+}

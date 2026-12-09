@@ -1,0 +1,29 @@
+[package]
+name = "wf_daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "wallfluxd"
+path = "src/main.rs"
+
+[features]
+# Live layer-shell presentation via wf_wallpaper/live.
+# Without it the daemon runs degraded (assignments + palette + theme work).
+live = ["wf_wallpaper/live"]
+
+[dependencies]
+serde_json.workspace = true
+signal-hook.workspace = true
+wf_config = { path = "../wf_config" }
+wf_state = { path = "../wf_state" }
+wf_ipc = { path = "../wf_ipc" }
+wf_wallpaper = { path = "../wf_wallpaper" }
+wf_color = { path = "../wf_color" }
+wf_theme = { path = "../wf_theme" }
+
+[dev-dependencies]
+# `image` is only used to build wallpaper fixtures for the integration test.
+image.workspace = true

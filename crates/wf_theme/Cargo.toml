@@ -1,0 +1,16 @@
+[package]
+name = "wf_theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+minijinja.workspace = true
+# Killing a timed-out hook's whole process group.
+libc.workspace = true
+wf_color = { path = "../wf_color" }
+
