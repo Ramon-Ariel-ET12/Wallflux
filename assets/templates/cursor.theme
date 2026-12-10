@@ -1,0 +1,14 @@
+[Icon Theme]
+Name=Wallflux Cursor
+Comment=Generated from {{ image }} ({{ mode }})
+Inherits=Adwaita
+
+# A cursor theme descriptor is plain text, so wallflux can generate it. Use the
+# cursor colour for a linked cursor set, or drop this entry if your cursor theme
+# is a fixed design.
+[Wallflux]
+Primary={{ colors.primary.hex }}
+OnPrimary={{ colors.on_primary.hex }}
+Accent={{ colors.tertiary.hex }}
+Surface={{ colors.surface.hex }}
+OnSurface={{ colors.on_surface.hex }}

@@ -1,0 +1,31 @@
+/* Wallflux palettes for GTK 3 — {{ mode }}. Source: {{ image }} */
+/* Installed by `wallflux template init`; edit your copy freely. */
+@define-color background {{ colors.background.hex }};
+@define-color foreground {{ colors.on_background.hex }};
+@define-color primary {{ colors.primary.hex }};
+@define-color on_primary {{ colors.on_primary.hex }};
+@define-color surface {{ colors.surface.hex }};
+@define-color on_surface {{ colors.on_surface.hex }};
+@define-color surface_container {{ colors.surface_container.hex }};
+@define-color surface_container_high {{ colors.surface_container_high.hex }};
+@define-color error {{ colors.error.hex }};
+@define-color warning {{ colors.tertiary.hex }};
+@define-color success {{ colors.secondary.hex }};
+@define-color outline {{ colors.outline.hex }};
+@define-color outline_variant {{ colors.outline_variant.hex }};
+@define-color inverse_surface {{ colors.inverse_surface.hex }};
+@define-color inverse_on_surface {{ colors.inverse_on_surface.hex }};
+
+/* libadwaita-compatible names, so GTK3 apps that follow the newer palette
+ * still pick the right colours up. */
+@define-color window_bg_color {{ colors.background.hex }};
+@define-color window_fg_color {{ colors.on_background.hex }};
+@define-color view_bg_color {{ colors.surface.hex }};
+@define-color view_fg_color {{ colors.on_surface.hex }};
+@define-color headerbar_bg_color {{ colors.surface_container.hex }};
+@define-color headerbar_fg_color {{ colors.on_surface.hex }};
+@define-color accent_bg_color {{ colors.primary.hex }};
+@define-color accent_fg_color {{ colors.on_primary.hex }};
+@define-color destructive_bg_color {{ colors.error.hex }};
+@define-color destructive_fg_color {{ colors.on_error.hex }};
+@define-color borders {{ colors.outline_variant.hex }};

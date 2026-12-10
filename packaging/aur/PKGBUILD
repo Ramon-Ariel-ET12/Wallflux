@@ -13,11 +13,11 @@
 #         vendor-$pkgver.tar.xz     `cargo vendor --locked` of the same tag
 #   4. Commit PKGBUILD + .SRCINFO to the AUR repository.
 #
-# The checksums below refer to the assets of the v$pkgver GitHub release; they
-# were verified by `makepkg` downloading them from that URL. Never replace an
-# asset that has already been published for a tag: the gzip stream depends on
-# the zlib build, so regenerating the same tree can produce different bytes and
-# would invalidate this checksum for everyone.
+# The checksums below are `SKIP` until `packaging/release.sh` runs for the tree
+# that is being tagged: only then do the release assets exist, and only then can
+# they be hashed. Never replace an asset that has already been published for a
+# tag: the gzip stream depends on the zlib build, so regenerating the same tree
+# can produce different bytes and would invalidate this checksum for everyone.
 #
 # The build is offline: `vendor-$pkgver.tar.xz` is unpacked alongside the source
 # and `.cargo/config.toml` points cargo at it, so `build()` and `check()` never
@@ -27,9 +27,9 @@ _gh="Ramon-Ariel-ET12"
 _repo="https://github.com/${_gh}/Wallflux"
 
 pkgname=wallflux
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="Wallpaper painter, palette and theme engine for wlroots compositors"
+pkgdesc="Wallpaper painter, palette and template engine for wlroots compositors"
 # Only x86_64 has been built and run; aarch64 is plausible but unverified, so it
 # is not claimed here.
 arch=('x86_64')
@@ -45,15 +45,11 @@ depends=(
   # contains zwlr_layer_shell_v1).
 )
 # Everything the daemon shells out to is optional and best-effort: a missing
-# tool skips that stage and reports it, it never breaks the rest. See
-# docs/integrations.md. `zellij` and KDE need no package: those integrations
-# only edit a file.
+# tool skips that step and reports it, it never breaks the rest.
 optdepends=(
-  'glib2: gsettings - light/dark scheme, icon and cursor themes'
   'mpvpaper: animated (GIF/video) wallpapers'
-  'ffmpeg: poster frame extracted from a video wallpaper'
-  'hyprland: workspace-aware repaints and the cursor theme via hyprctl'
-  'libnotify: one notification listing the theme components that failed'
+  'ffmpeg: first frame of a video wallpaper, for the palette'
+  'hyprland: workspace-aware repaints'
 )
 makedepends=(
   'cargo'
@@ -62,8 +58,8 @@ makedepends=(
 install=wallflux.install
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz"
         "vendor-$pkgver.tar.xz::$url/releases/download/v$pkgver/vendor-$pkgver.tar.xz")
-sha256sums=('c6cd79849cd1e952eb1d963d294be37209e06f08554b017b2c2d24ac50e67478'
-            '9606893a9167b221adb9fd49f095bdf3a351f7fb261920b596f220d942e6080a')
+sha256sums=('SKIP'
+            'SKIP')
 
 prepare() {
   cd "$pkgname-$pkgver"
@@ -85,12 +81,10 @@ build() {
   # and makes the package non-reproducible across build directories.
   export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/wallflux"
   # The daemon needs the `live` feature: without it, it runs degraded
-  # (assignments, palette and theme work; no pixels reach the screen).
+  # (assignments, palettes and templates work; no pixels reach the screen).
   # `--locked` only: `--frozen` would also be fine here because the sources are
   # vendored, but --locked keeps the intent obvious.
-  cargo build --release --locked --offline \
-    -p wf_daemon --features live \
-    -p wf_cli
+  cargo build --release --locked --offline -p wallflux --features live
 }
 
 check() {
@@ -104,7 +98,7 @@ check() {
   }
   # The tests sandbox themselves (temp HOME/XDG dirs, stub PATH): no compositor,
   # display or network is needed.
-  cargo test --release --locked --offline --workspace --features wf_daemon/live
+  cargo test --release --locked --offline --workspace --features wallflux/live
 }
 
 package() {
@@ -113,6 +107,11 @@ package() {
   install -Dm755 target/release/wallfluxd "$pkgdir/usr/bin/wallfluxd"
 
   install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+
+  # The canonical default templates: every one of them is a plain text file the
+  # user can copy, edit or delete. Wallflux never writes here at runtime.
+  install -d "$pkgdir/usr/share/wallflux/templates"
+  install -m644 assets/templates/* "$pkgdir/usr/share/wallflux/templates/"
 
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   # Documentation only: never dropped into $HOME or /etc, so an upgrade cannot

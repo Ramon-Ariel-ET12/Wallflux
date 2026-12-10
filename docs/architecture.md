@@ -1,86 +1,98 @@
 # Architecture
 
-Original design. Eight crates; dependencies point one way (nothing depends on
-the binaries). The actual workspace edges are:
+Wallflux is four crates: a small shared foundation, two domain engines, and a
+thin application layer. The engines do not depend on each other.
 
 ```text
-wallflux (wf_cli) ──▶ wf_ipc, wf_config
-wallfluxd (wf_daemon) ──▶ wf_config, wf_state, wf_ipc,
-                          wf_wallpaper, wf_color, wf_theme
-wf_theme ──▶ wf_color          (the only lib-to-lib edge)
-wf_config, wf_state, wf_ipc, wf_wallpaper, wf_color ──▶ (no workspace deps)
+wallflux-core        configuration, XDG paths, media classification
+    ▲         ▲
+    │         │
+wallflux-    wallflux-
+wallpaper    colors        (no edge between the two)
+    ▲         ▲
+    └────┬────┘
+      wallflux          application layer: CLI, color pipeline glue, daemon
+
+binaries: wallflux (CLI)  wallfluxd (daemon)
 ```
 
-## Crate responsibilities
+| Crate | Responsibility |
+|---|---|
+| `wallflux-core` | The `config.toml` structures, XDG locations (config, cache, the user template directory, the system template directories, the palette JSON), the palette cache/state paths, and `MediaKind` (image / GIF / video). No engine logic. |
+| `wallflux-wallpaper` | Per-monitor and per-workspace assignments, still-image decoding and cover-fit, transition blending, animated playback through an external player, the Hyprland workspace watcher, and presentation behind `SurfaceBackend` (live layer-shell, or `NullBackend` when there is no compositor). |
+| `wallflux-colors` | Color extraction from an image/GIF/video first frame, palette generation (dark + light assignments, 16-slot base16 companion), the JSON palette document, the content-addressed palette cache, and the template engine: compile, render, write, hooks, plus the user/system template catalog (`seed`, `restore`, fallback). |
+| `wallflux` | The application layer. It owns the workflow (wallpaper → palette → JSON → templates), the JSON-RPC daemon, the durable state file and the CLI. It is the only crate that links both engines. |
 
-- **wf_config** — `WallfluxConfig`: unified TOML plus `$WALLFLUX_*` env
-  overrides. Engine-native configs (if any) stay authoritative for keys
-  Wallflux does not set; `effective_view()` reports value + origin per key.
-- **wf_state** — `AppliedState`: what is applied *now* (wallpapers per
-  monitor, variant, last pipeline summary). Atomic JSON. The worker persists
-  every chain; readers load from disk (no stale in-memory copies).
-- **wf_ipc** — transport only: newline-delimited JSON-RPC 2.0, typed method
-  names, `EventHub` fan-out, `Server`/`Client`. Knows nothing about engines.
-- **wf_wallpaper** — assignments (`<dir>/<monitor>.toml`), still decode +
-  cover-fit, preloading, slide/fade/cut blending, `mpvpaper` player driver with
-  a `Player` trait, poster cache keyed by path+size+mtime, `SurfaceBackend`
-  trait with `NullBackend` (records frames; `available()==false`) and the
-  `live` layer-shell backend (SHM, one background surface per output).
-  `Engine` owns assignments + caches + presentation; `apply_current()`
-  repaints the active workspace mapping.
-- **wf_color** — `generate()`: acquire source (image sample or explicit
-  color) → `build_schemes` (36 roles × dark/light) → `build_base16` (16
-  slots × dark/light) → content-addressed cache → `GeneratedPalette`.
-  `template` renders MiniJinja templates with a JSON context
-  (`colors.<role>.{light,dark,default}.<format>`, same for `base16`) plus
-  color filters (`lighten/darken/mix/text_on`). `wf_theme` reuses that context
-  and those filters, so a theme template and `palette.render` see one vocabulary.
-- **wf_theme** — renders the `[templates.<name>]` entries of the configuration
-  and nothing else: there is no built-in template, destination or tool name in
-  the crate (users declare every output). An entry is `input_path` →
-  `output_path` plus optional actions
-  (`in_place`, `kdeglobals`, `zellij_select`); `render::prepare()` resolves them,
-  `render_named()` audits placeholders, writes are content-compared (a repeat
-  apply touches nothing), `pre_hook`/`post_hook` run through the `Runner` trait
-  (`RealRunner` with a 10 s timeout / `RecordingRunner`), and `Applier` installs
-  into toolkit locations with a per-component `ApplyReport`.
-- **wf_daemon** — `Pipeline` (single worker thread + coalescing queue),
-  `Daemon` (IPC `Handler`), `watch` (Hyprland socket2 follower: it parses the
-  event line into monitor+workspace so a switch needs no `hyprctl` call),
-  signals (TERM/INT graceful, HUP reload). Degraded by design: no compositor
-  ⇒ presentation unavailable, everything else works.
-- **wf_cli** — clap tree, human + `--json` output, exit codes
-  0 ok / 1 engine error / 2 usage / 3 unreachable.
+## The two engines
+
+**Wallpaper engine.** It answers one question: *which image is on screen on this
+output, and what does it look like*. Assignments live in one TOML file per
+monitor under the wallpapers directory. Painting happens on the thread that
+created the Wayland surfaces (paints from other threads never reach the screen),
+so the application layer queues every paint to that thread. Two post-switch
+re-asserts, spaced by a settle period, correct a frame the compositor's own
+workspace animation replaced with its pre-switch snapshot; they repaint with a
+cut and only when the monitor is not already showing the target.
+
+**Color engine.** It answers two questions with no desktop knowledge at all:
+*what colors does this image imply*, and *what text files should be written for
+those colors*. Extraction samples a downscaled first frame, buckets pixels by
+5-bit RGB and scores each bucket by population × saturation × mid-lightness
+preference. Palette generation derives both assignments and the base16
+companion. Template rendering compiles every configured template into one
+MiniJinja environment (so `{% include %}` works between entries), renders it
+against the palette context, writes the destination only when the bytes changed,
+and runs the entry's hooks when they did.
+
+A `Palette` is a plain value. It is serialized to
+`~/.cache/wallflux/palette.json` — the same document templates render against —
+and can be read back with `Palette::from_json`, so templates can be regenerated
+without reading the image again.
+
+## The application layer
+
+The workflow is three straight-line steps:
+
+```text
+wallpaper engine: paint the image, report the path to sample
+color engine:     generate a palette, export palette.json, render templates
+daemon:           publish events, persist the outcome
+```
+
+Palette generation, JSON export, template rendering and configuration reads do
+not need the daemon: `wallflux palette generate`, `wallflux palette render`,
+`wallflux template render|list|init|restore` and `wallflux config get` run in the
+caller's process. The daemon exists for what a one-shot process cannot do:
+own the layer-shell surfaces, drive animated wallpapers, and follow workspace
+switches so the visible workspace's colors are the ones published.
+
+Inside the daemon, one worker thread owns the wallpaper→palette→templates chain
+and the paint thread. Concurrent `wallpaper.set` calls coalesce: the worker
+drains the queue, applies the newest request and answers every waiter, so a slow
+palette render never blocks the IPC accept loop.
 
 ## Daemon lifecycle
 
 `wallfluxd run` starts in the background: the parent spawns the daemon with
 `--foreground` and a one-line readiness pipe, then exits with the child's real
-startup outcome. Errors (invalid config, unreadable state, socket already owned,
-bind failure) reach the caller's exit code and stderr, and
+startup outcome. Invalid configuration, an unreadable state file and a socket
+owned by another daemon all reach the caller's exit code and stderr, so
 `wallfluxd run && wallflux status` cannot race. `--foreground` stays attached for
-systemd and debugging. Startup failures use exit 1, usage errors exit 2, a
-signal/`daemon.quit` shutdown exits 0.
+systemd.
 
 Shutdown is ordered: `daemon.quit` is answered first, then the daemon publishes
-`engine.status_changed{daemon,stopping}`, stops external players (children of the
-daemon), unlinks the socket and returns from the accept loop. SIGTERM/SIGINT take
-the same path; no worker thread calls `process::exit`.
+`engine.status_changed{daemon,stopping}`, stops external players (children of
+the daemon), unlinks the socket and returns from the accept loop.
+SIGTERM/SIGINT take the same path; no worker thread calls `process::exit`.
 
-## Threading and failure model
+## Failure model
 
-- IPC: one thread per connection; requests answered in order per connection.
-- Pipeline: one worker; concurrent `wallpaper.set` calls queue and the worker
-  applies only the newest, replying to every waiter with that outcome.
-- Stage budgets (15 s palette, 30 s theme) are checked between stages; the
-  worker never blocks the accept loop.
-- Failures: wallpaper failure aborts the chain; palette failure keeps the
-  wallpaper (`pipeline.failed{stage:color}`); theme failure keeps the palette
-  and reports `partial:true` plus per-component results. No rollbacks.
-- Every chain gets a monotonic `seq`, persisted with the summary; events carry
-  it so clients can order notifications (also across a restart).
-- Compositor events: an event that names its monitor (`focusedmon`,
-  `moveworkspace`) is attributed directly; a bare `workspace>>N` (or a
-  create/destroy on a multi-output setup) is resolved by one `hyprctl monitors`
-  query. A batch can describe several outputs and is applied per monitor.
-
+- A wallpaper failure aborts the chain: nothing is written.
+- A palette failure keeps the wallpaper: `pipeline.failed{stage:"color"}`.
+- A template failure keeps the palette JSON and the other templates: the render
+  component reports which entries failed
+  (`pipeline.failed{stage:"theme"}`).
+- A failing or timed-out hook is reported, never fatal: it is a user side effect
+  (reload a bar), not part of producing the theme.
+- Every chain gets a monotonic `seq`, persisted with the last summary and carried
+  by every event, so clients can order notifications across a restart.

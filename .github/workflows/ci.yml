@@ -38,6 +38,9 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
+      - name: Tests (shipped templates render)
+        run: cargo test -p wallflux-colors --test shipped_templates
+
       - name: Tests (all features, live backend)
         run: cargo test --workspace --all-features
 
@@ -140,11 +143,28 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # `packaging/release.sh` fills the PKGBUILD checksums only once the
+      # release assets for this tree exist. Before that they are `SKIP`, and
+      # there is nothing published to compare against: the checks below are
+      # skipped (loudly) instead of failing on a tree that has not been tagged
+      # and released yet.
+      - name: Are the release assets published for this tree?
+        id: meta
+        run: |
+          set -eu
+          if grep -qE "sha256sums=\('[0-9a-f]{64}'" packaging/aur/PKGBUILD; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=release-assets::PKGBUILD checksums are still SKIP; run packaging/release.sh for this tree and publish the assets to enable this job."
+          fi
+
       # The AUR package hashes the release tarball, so both the published asset
       # and the tagged source must agree with the PKGBUILD. The gzip bytes are
       # not compared: deflate output depends on the zlib build, so the archives
       # are compared by content instead.
       - name: Rebuild the source archive from the tag
+        if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -152,6 +172,7 @@ jobs:
             -o "/tmp/wallflux-$pkgver.tar.gz" "v$pkgver"
 
       - name: Download the published assets
+        if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -160,6 +181,7 @@ jobs:
           curl -fsSL -o "/tmp/published-vendor-$pkgver.tar.xz" "$url/vendor-$pkgver.tar.xz"
 
       - name: Compare with the PKGBUILD checksums
+        if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -178,6 +200,7 @@ jobs:
           test "$actual_vendor" = "${expected[1]}"
 
       - name: Compare the published source with the tag
+        if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -189,6 +212,7 @@ jobs:
           cmp /tmp/published.payload /tmp/rebuilt.payload
 
       - name: Check the vendored crates match Cargo.lock
+        if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)

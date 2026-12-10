@@ -1,0 +1,81 @@
+; Wallflux KDE color scheme — {{ mode }}. Source: {{ image }}
+; Installed by `wallflux template init`. Write it to
+; ~/.local/share/color-schemes/Wallflux.colors and select it in System Settings.
+[General]
+Name=Wallflux
+ColorScheme=Wallflux
+shadeSortColumn=true
+
+[Colors:Button]
+BackgroundAlternate={{ colors.surface_container_low.hex }}
+BackgroundNormal={{ colors.surface_container.hex }}
+DecorationFocus={{ colors.primary.hex }}
+DecorationHover={{ colors.primary_container.hex }}
+ForegroundActive={{ colors.primary.hex }}
+ForegroundInactive={{ colors.on_surface_variant.hex }}
+ForegroundLink={{ colors.tertiary.hex }}
+ForegroundNegative={{ colors.error.hex }}
+ForegroundNeutral={{ colors.secondary.hex }}
+ForegroundNormal={{ colors.on_surface.hex }}
+ForegroundPositive={{ colors.tertiary.hex }}
+ForegroundVisited={{ colors.secondary.hex }}
+
+[Colors:Selection]
+BackgroundAlternate={{ colors.primary_container.hex }}
+BackgroundNormal={{ colors.primary.hex }}
+DecorationFocus={{ colors.primary.hex }}
+DecorationHover={{ colors.primary_container.hex }}
+ForegroundActive={{ colors.on_primary.hex }}
+ForegroundInactive={{ colors.on_primary.hex }}
+ForegroundLink={{ colors.on_primary.hex }}
+ForegroundNegative={{ colors.on_error.hex }}
+ForegroundNeutral={{ colors.on_primary.hex }}
+ForegroundNormal={{ colors.on_primary.hex }}
+ForegroundPositive={{ colors.on_primary.hex }}
+ForegroundVisited={{ colors.on_primary.hex }}
+
+[Colors:Tooltip]
+BackgroundAlternate={{ colors.inverse_surface.hex }}
+BackgroundNormal={{ colors.inverse_surface.hex }}
+ForegroundActive={{ colors.inverse_primary.hex }}
+ForegroundInactive={{ colors.inverse_on_surface.hex }}
+ForegroundLink={{ colors.tertiary.hex }}
+ForegroundNegative={{ colors.error.hex }}
+ForegroundNeutral={{ colors.secondary.hex }}
+ForegroundNormal={{ colors.inverse_on_surface.hex }}
+ForegroundPositive={{ colors.tertiary.hex }}
+ForegroundVisited={{ colors.secondary.hex }}
+
+[Colors:View]
+BackgroundAlternate={{ colors.surface_container_low.hex }}
+BackgroundNormal={{ colors.surface.hex }}
+DecorationFocus={{ colors.primary.hex }}
+DecorationHover={{ colors.primary_container.hex }}
+ForegroundActive={{ colors.primary.hex }}
+ForegroundInactive={{ colors.on_surface_variant.hex }}
+ForegroundLink={{ colors.tertiary.hex }}
+ForegroundNegative={{ colors.error.hex }}
+ForegroundNeutral={{ colors.secondary.hex }}
+ForegroundNormal={{ colors.on_surface.hex }}
+ForegroundPositive={{ colors.tertiary.hex }}
+ForegroundVisited={{ colors.secondary.hex }}
+
+[Colors:Window]
+BackgroundAlternate={{ colors.surface_container_low.hex }}
+BackgroundNormal={{ colors.background.hex }}
+DecorationFocus={{ colors.primary.hex }}
+DecorationHover={{ colors.primary_container.hex }}
+ForegroundActive={{ colors.primary.hex }}
+ForegroundInactive={{ colors.on_surface_variant.hex }}
+ForegroundLink={{ colors.tertiary.hex }}
+ForegroundNegative={{ colors.error.hex }}
+ForegroundNeutral={{ colors.secondary.hex }}
+ForegroundNormal={{ colors.on_background.hex }}
+ForegroundPositive={{ colors.tertiary.hex }}
+ForegroundVisited={{ colors.secondary.hex }}
+
+[WM]
+activeBackground={{ colors.surface_container.hex }}
+activeForeground={{ colors.on_surface.hex }}
+inactiveBackground={{ colors.surface_dim.hex }}
+inactiveForeground={{ colors.on_surface_variant.hex }}

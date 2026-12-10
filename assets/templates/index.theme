@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=Wallflux Icons
+Comment=Generated accent metadata from {{ image }} ({{ mode }})
+Inherits=Adwaita
+
+# Only metadata is generated: icons themselves are a fixed design. Point your
+# desktop at this directory to keep icon *accents* in sync with the palette.
+[X-Wallflux]
+Primary={{ colors.primary.hex }}
+Secondary={{ colors.secondary.hex }}
+Tertiary={{ colors.tertiary.hex }}
+Surface={{ colors.surface.hex }}
+Background={{ colors.background.hex }}

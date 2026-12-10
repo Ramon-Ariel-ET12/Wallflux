@@ -1,5 +1,5 @@
 [Unit]
-Description=Wallflux wallpaper, palette and theme daemon
+Description=Wallflux wallpaper and palette daemon
 Documentation=https://github.com/Ramon-Ariel-ET12/Wallflux
 # Part of the graphical session: the compositor must be up before the daemon
 # binds its layer-shell surface.

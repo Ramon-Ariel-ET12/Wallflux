@@ -1,0 +1,34 @@
+# Wallflux palette for Alacritty (TOML) — {{ mode }}. Source: {{ image }}
+# Installed by `wallflux template init`. Write it next to your alacritty.toml
+# and `import = ["~/.config/alacritty/wallflux.toml"]` from it.
+[colors.primary]
+background = "{{ colors.background.hex }}"
+foreground = "{{ colors.on_background.hex }}"
+
+[colors.cursor]
+text = "{{ colors.on_primary.hex }}"
+cursor = "{{ colors.primary.hex }}"
+
+[colors.selection]
+text = "{{ colors.on_primary.hex }}"
+background = "{{ colors.primary.hex }}"
+
+[colors.normal]
+black = "{{ base16.base00.hex }}"
+red = "{{ base16.base08.hex }}"
+green = "{{ base16.base0B.hex }}"
+yellow = "{{ base16.base0A.hex }}"
+blue = "{{ base16.base0D.hex }}"
+magenta = "{{ base16.base0E.hex }}"
+cyan = "{{ base16.base0C.hex }}"
+white = "{{ base16.base05.hex }}"
+
+[colors.bright]
+black = "{{ base16.base03.hex }}"
+red = "{{ base16.base08.hex }}"
+green = "{{ base16.base0B.hex }}"
+yellow = "{{ base16.base0A.hex }}"
+blue = "{{ base16.base0D.hex }}"
+magenta = "{{ base16.base0E.hex }}"
+cyan = "{{ base16.base0C.hex }}"
+white = "{{ base16.base07.hex }}"

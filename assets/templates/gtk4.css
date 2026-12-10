@@ -1,0 +1,27 @@
+/* Wallflux palettes for GTK 4 / libadwaita — {{ mode }}. Source: {{ image }} */
+/* Installed by `wallflux template init`; edit your copy freely. */
+@define-color window_bg_color {{ colors.background.hex }};
+@define-color window_fg_color {{ colors.on_background.hex }};
+@define-color view_bg_color {{ colors.surface.hex }};
+@define-color view_fg_color {{ colors.on_surface.hex }};
+@define-color headerbar_bg_color {{ colors.surface_container.hex }};
+@define-color headerbar_fg_color {{ colors.on_surface.hex }};
+@define-color headerbar_border_color {{ colors.outline_variant.hex }};
+@define-color headerbar_backdrop_color {{ colors.surface_dim.hex }};
+@define-color sidebar_bg_color {{ colors.surface_container_low.hex }};
+@define-color sidebar_fg_color {{ colors.on_surface.hex }};
+@define-color sidebar_backdrop_color {{ colors.surface_dim.hex }};
+@define-color card_bg_color {{ colors.surface_container.hex }};
+@define-color card_fg_color {{ colors.on_surface.hex }};
+@define-color accent_bg_color {{ colors.primary.hex }};
+@define-color accent_fg_color {{ colors.on_primary.hex }};
+@define-color accent_color {{ colors.primary.hex }};
+@define-color destructive_bg_color {{ colors.error.hex }};
+@define-color destructive_fg_color {{ colors.on_error.hex }};
+@define-color success_bg_color {{ colors.tertiary_container.hex }};
+@define-color success_fg_color {{ colors.on_tertiary_container.hex }};
+@define-color warning_bg_color {{ colors.secondary_container.hex }};
+@define-color warning_fg_color {{ colors.on_secondary_container.hex }};
+@define-color popover_bg_color {{ colors.surface_container_high.hex }};
+@define-color popover_fg_color {{ colors.on_surface.hex }};
+@define-color borders {{ colors.outline_variant.hex }};

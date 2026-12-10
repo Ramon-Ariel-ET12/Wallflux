@@ -148,6 +148,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -267,6 +273,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -286,6 +302,8 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
  "moxcms",
  "num-traits",
  "png",
@@ -700,6 +718,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "wallflux"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "image",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "thiserror",
+ "wallflux-colors",
+ "wallflux-core",
+ "wallflux-wallpaper",
+]
+
+[[package]]
+name = "wallflux-colors"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "libc",
+ "minijinja",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "wallflux-core",
+]
+
+[[package]]
+name = "wallflux-core"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "wallflux-wallpaper"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "wallflux-core",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "wayland-backend"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -770,97 +844,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "wf_cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "serde_json",
- "wf_config",
- "wf_ipc",
-]
-
-[[package]]
-name = "wf_color"
-version = "0.1.0"
-dependencies = [
- "image",
- "minijinja",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "wf_config"
-version = "0.1.0"
-dependencies = [
- "serde",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "wf_daemon"
-version = "0.1.0"
-dependencies = [
- "image",
- "serde_json",
- "signal-hook",
- "wf_color",
- "wf_config",
- "wf_ipc",
- "wf_state",
- "wf_theme",
- "wf_wallpaper",
-]
-
-[[package]]
-name = "wf_ipc"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "wf_state"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "wf_theme"
-version = "0.1.0"
-dependencies = [
- "libc",
- "minijinja",
- "serde",
- "serde_json",
- "thiserror",
- "wf_color",
-]
-
-[[package]]
-name = "wf_wallpaper"
-version = "0.1.0"
-dependencies = [
- "image",
- "libc",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
- "toml",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
-]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "windows-link"

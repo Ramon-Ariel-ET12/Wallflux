@@ -1,0 +1,92 @@
+// Wallflux theme for zellij — {{ mode }}. Source: {{ image }}
+// Installed by `wallflux template init`. Write it to
+// ~/.config/zellij/themes/wallflux.kdl and select it with `theme "wallflux"`.
+// Colour values must be quoted: zellij rejects a bare hex literal.
+themes {
+    wallflux {
+        text_unselected {
+            base "{{ colors.on_background.hex }}"
+            background "{{ colors.background.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        text_selected {
+            base "{{ colors.on_primary.hex }}"
+            background "{{ colors.primary.hex }}"
+            emphasis_0 "{{ colors.primary_container.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        ribbon_unselected {
+            base "{{ colors.on_surface.hex }}"
+            background "{{ colors.surface_container.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        ribbon_selected {
+            base "{{ colors.on_primary.hex }}"
+            background "{{ colors.primary.hex }}"
+            emphasis_0 "{{ colors.primary_container.hex }}"
+            emphasis_1 "{{ colors.secondary_container.hex }}"
+            emphasis_2 "{{ colors.tertiary_container.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        frame_unselected {
+            base "{{ colors.outline.hex }}"
+            background "{{ colors.surface.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        frame_selected {
+            base "{{ colors.primary.hex }}"
+            background "{{ colors.surface.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        frame_highlight {
+            base "{{ colors.tertiary.hex }}"
+            background "{{ colors.surface_container.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        exit_code_success {
+            base "{{ colors.tertiary.hex }}"
+            background "{{ colors.surface_container.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        exit_code_error {
+            base "{{ colors.error.hex }}"
+            background "{{ colors.surface_container.hex }}"
+            emphasis_0 "{{ colors.primary.hex }}"
+            emphasis_1 "{{ colors.secondary.hex }}"
+            emphasis_2 "{{ colors.tertiary.hex }}"
+            emphasis_3 "{{ colors.error.hex }}"
+        }
+        multiplayer_user_colors {
+            player_1 "{{ colors.primary.hex }}"
+            player_2 "{{ colors.secondary.hex }}"
+            player_3 "{{ colors.tertiary.hex }}"
+            player_4 "{{ colors.error.hex }}"
+            player_5 "{{ colors.primary_container.hex }}"
+            player_6 "{{ colors.secondary_container.hex }}"
+            player_7 "{{ colors.tertiary_container.hex }}"
+            player_8 "{{ colors.inverse_primary.hex }}"
+            player_9 "{{ colors.outline.hex }}"
+            player_10 "{{ colors.on_surface_variant.hex }}"
+        }
+    }
+}

@@ -1,13 +1,20 @@
 post_install() {
   cat <<'EOF'
 Wallflux is a per-user daemon: it paints a layer-shell surface on your
-compositor and writes theme files into your own $HOME. Do not run it as root.
+compositor and writes palette files into your own $HOME. Do not run it as root.
 
   Configuration: ~/.config/wallflux/config.toml
-                 (start from /usr/share/doc/wallflux/config.toml.example;
-                  Wallflux ships no templates - you declare every output)
-  Wallpapers:    ~/.config/wallflux/wallpapers
+                 (start from /usr/share/doc/wallflux/config.toml.example)
+  Templates:     /usr/share/wallflux/templates/ has the default examples.
+                 `wallflux template init` copies them into
+                 ~/.config/wallflux/templates/ (never overwriting your copies);
+                 `wallflux template restore <file>` puts one default back.
+  Palette:       ~/.cache/wallflux/palette.json (regenerate with
+                 `wallflux palette generate <wallpaper>`)
   Status:        wallflux status
+
+Every output file is a [templates.<name>] entry in your config.toml: Wallflux
+itself knows nothing about GTK, KDE, Qt or any particular bar.
 
 The package installs, but does not enable or start, a systemd user unit.
 Enable it for your user session, or start wallfluxd from your compositor's

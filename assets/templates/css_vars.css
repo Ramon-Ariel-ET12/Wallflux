@@ -1,0 +1,23 @@
+/* Wallflux CSS custom properties — {{ mode }}. Source: {{ image }} */
+/* Installed by `wallflux template init`. A shared partial: keep the entry
+ * with no output_path and include it by name from other templates, or give it
+ * an output_path to write the variables as a stylesheet. */
+:root {
+  --wf-mode: {{ mode }};
+  --wf-background: {{ colors.background.hex }};
+  --wf-on-background: {{ colors.on_background.hex }};
+  --wf-surface: {{ colors.surface.hex }};
+  --wf-on-surface: {{ colors.on_surface.hex }};
+  --wf-surface-container: {{ colors.surface_container.hex }};
+  --wf-primary: {{ colors.primary.hex }};
+  --wf-on-primary: {{ colors.on_primary.hex }};
+  --wf-secondary: {{ colors.secondary.hex }};
+  --wf-tertiary: {{ colors.tertiary.hex }};
+  --wf-error: {{ colors.error.hex }};
+  --wf-outline: {{ colors.outline.hex }};
+  --wf-base00: {{ base16.base00.hex }};
+  --wf-base05: {{ base16.base05.hex }};
+  --wf-base08: {{ base16.base08.hex }};
+  --wf-base0B: {{ base16.base0B.hex }};
+  --wf-base0D: {{ base16.base0D.hex }};
+}

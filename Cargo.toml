@@ -1,18 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/wf_config",
-  "crates/wf_state",
-  "crates/wf_ipc",
-  "crates/wf_wallpaper",
-  "crates/wf_color",
-  "crates/wf_theme",
-  "crates/wf_daemon",
-  "crates/wf_cli",
+  "crates/wallflux-core",
+  "crates/wallflux-colors",
+  "crates/wallflux-wallpaper",
+  "crates/wallflux",
 ]
 default-members = [
-  "crates/wf_daemon",
-  "crates/wf_cli",
+  "crates/wallflux",
 ]
 
 # Release binaries: one codegen unit and thin LTO (the wallpaper hot loop is
@@ -23,7 +18,7 @@ codegen-units = 1
 strip = "symbols"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 # `slice::as_chunks` (transition/live frame loops) is the newest API used.
@@ -35,7 +30,9 @@ serde_json = { version = "1" }
 toml = { version = "0.8", features = ["parse", "display"] }
 clap = { version = "4", features = ["derive"] }
 thiserror = { version = "1" }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# `gif` is needed by the color engine (first frame of an animated image);
+# the wallpaper engine only decodes stills but shares the feature list.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 sha2 = { version = "0.10" }
 minijinja = { version = "2", features = ["json"] }
 signal-hook = { version = "0.3", features = ["iterator"] }

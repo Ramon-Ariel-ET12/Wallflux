@@ -1,0 +1,49 @@
+/* Wallflux palette for Waybar — {{ mode }}. Source: {{ image }} */
+/* Installed by `wallflux template init`. Point waybar's style include at this
+ * file and reload it with `pkill -USR2 waybar` (post_hook example). */
+@define-color wf_background {{ colors.background.hex }};
+@define-color wf_foreground {{ colors.on_background.hex }};
+@define-color wf_primary {{ colors.primary.hex }};
+@define-color wf_on_primary {{ colors.on_primary.hex }};
+@define-color wf_surface {{ colors.surface_container.hex }};
+@define-color wf_surface_high {{ colors.surface_container_high.hex }};
+@define-color wf_secondary {{ colors.secondary.hex }};
+@define-color wf_tertiary {{ colors.tertiary.hex }};
+@define-color wf_error {{ colors.error.hex }};
+@define-color wf_outline {{ colors.outline.hex }};
+@define-color wf_base03 {{ base16.base03.hex }};
+@define-color wf_base05 {{ base16.base05.hex }};
+@define-color wf_base08 {{ base16.base08.hex }};
+@define-color wf_base0B {{ base16.base0B.hex }};
+@define-color wf_base0D {{ base16.base0D.hex }};
+
+* {
+    font-family: monospace;
+    font-size: 13px;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background: alpha(@wf_background, 0.92);
+    color: @wf_foreground;
+}
+
+#workspaces button {
+    padding: 0 6px;
+    color: @wf_outline;
+}
+
+#workspaces button.active {
+    color: @wf_primary;
+    border-bottom: 2px solid @wf_primary;
+}
+
+#clock, #battery, #cpu, #memory, #network, #pulseaudio, #tray {
+    padding: 0 8px;
+    color: @wf_foreground;
+}
+
+#battery.critical {
+    color: @wf_error;
+}

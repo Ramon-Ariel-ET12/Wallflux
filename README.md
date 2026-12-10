@@ -1,49 +1,47 @@
-# Wallflux — unified Linux wallpaper and desktop theming engine
+# Wallflux — wallpaper, palette and template engine
 
-[![CI](https://github.com/Ramon-Ariel-ET12/Wallflux/actions/workflows/ci.yml/badge.svg)](https://github.com/Ramon-Ariel-ET12/Wallflux/actions/workflows/ci.yml)
+[![CI](https://github.com/Ramon-Ariel-ET12/Wallflux/actions/workflows/ci.yml/badge.svg)](https://github.com/Ramon-Ariel-ET12/Wallflux)
 
-Wallflux is an independently developed Rust application that manages wallpapers,
-generates Material-style color palettes from them, and applies system themes —
-through one daemon, one CLI, and one JSON-RPC interface.
+Wallflux paints wallpapers, derives a color palette from them, exports it as
+JSON, and renders your text templates with it. It is two engines and a thin
+application layer:
 
-It is **inspired by** the capabilities of WallEclipse, Matugen and ColorEclipse,
-but it is not a fork or a redistribution of their source code.
+```text
+wallpaper engine  →  a color palette  →  palette.json  →  your templates
+```
+
+There are no built-in theme targets. A file is written only because you declared
+a `[templates.<name>]` entry for it, and the template it renders is ordinary text
+you can edit, delete or restore.
 
 ## Status
 
-Working end to end: daemon lifecycle, IPC, wallpaper assignments + animated
-playback driver, palette generation + cache, theme rendering + application,
-events, CLI. Known boundaries and verification notes (see
-`docs/limitations.md`):
+Working end to end: per-monitor and per-workspace wallpapers with animated
+playback, palette extraction (image, GIF and video first frames), the JSON palette
+export, content-addressed caching, the template engine with hooks, the template
+catalog (system defaults, user copies, seeding, restore, fallback), the daemon
+with its IPC and events, and the CLI.
 
-- Pixel presentation uses the live layer-shell backend (`--features live`).
-  The default build runs **degraded** (everything except pixels).
-- Verified on a live Hyprland session: painting, per-workspace switching,
-  preview, palette generation/caching, theme apply + light/dark switch, CLI and
-  IPC. See `docs/limitations.md` for what remained untestable (animated
-  wallpapers without `mpvpaper`, a session that locked mid-run).
+Known boundaries are documented in [docs/limitations.md](docs/limitations.md):
+live pixels need Hyprland with the `live` feature, animated wallpapers need
+`mpvpaper`, and a video's first frame needs `ffmpeg`.
 
 ## Layout
 
 ```text
 crates/
-  wf_config      unified TOML config + env overrides + effective view
-  wf_state       durable applied-state file (atomic JSON)
-  wf_ipc         JSON-RPC 2.0 framing, socket server/client, event hub
-  wf_wallpaper   assignments, decode/preload, transitions, mpvplayer driver,
-                 SurfaceBackend trait, NullBackend, live layer-shell backend
-  wf_color       source sampling, schemes, base16, MiniJinja templates, cache
-  wf_theme       template renderer (input_path → output_path + hooks), Runner trait
-  wf_daemon      wallfluxd: pipeline worker, coalescing, signals, IPC handlers
-  wf_cli         wallflux: user command tree over IPC
-docs/            architecture, ipc, configuration, integrations,
-                 palette-mapping, limitations
+  wallflux-core        configuration, XDG paths, media classification
+  wallflux-wallpaper   assignments, decode/cover-fit, transitions, player,
+                       workspace watcher, layer-shell backend
+  wallflux-colors      extraction, palettes, JSON export, cache,
+                       template engine + template catalog
+  wallflux             application layer: workflow, daemon, IPC, state, CLI
+assets/templates/      the default template examples (installed system-wide)
+docs/                  architecture, configuration, templates, cli, ipc,
+                       palette-mapping, installation, limitations
 ```
 
 ## Install on Arch Linux
-
-The package builds both binaries with the `live` layer-shell backend and needs
-no extra feature flags:
 
 ```bash
 cd packaging/aur
@@ -51,143 +49,131 @@ makepkg -Ccf
 sudo pacman -U ./wallflux-*.pkg.tar.zst
 ```
 
-Upgrade by rebuilding the package (once it is published on the AUR, your AUR
-helper does the same thing); remove it with `sudo pacman -R wallflux`. Removing
-the package leaves everything Wallflux wrote into your home directory in place
-(theme outputs, `~/.config/wallflux/`, `~/.cache/wallflux/`) — delete those
-yourself if you want them gone.
+The package builds both binaries with the live layer-shell backend and installs
+the default templates to `/usr/share/wallflux/templates/`. Optional dependencies
+(`mpvpaper`, `ffmpeg`, `hyprland`) enable animated wallpapers, video palettes and
+workspace-following; a missing one is reported, never fatal.
 
-What the package installs:
+See [docs/installation.md](docs/installation.md) for building from source and the
+systemd user unit.
 
-| Path | Content |
-|---|---|
-| `/usr/bin/wallflux`, `/usr/bin/wallfluxd` | CLI and daemon |
-| `/usr/lib/systemd/user/wallflux.service` | user unit (installed, **not** enabled) |
-| `/usr/share/doc/wallflux/config.toml.example` | commented reference, never copied over your config |
-| `/usr/share/doc/wallflux/`, `/usr/share/licenses/wallflux/` | docs and MIT license |
-
-The optional integrations (`glib2`/gsettings, `mpvpaper`, `ffmpeg`,
-`hyprland`, `libnotify`) are `optdepends`: install the ones your desktop uses.
-
-### Run the daemon as a user service
+## Quick start
 
 ```bash
-systemctl --user enable --now wallflux.service   # start now, and at session start
-systemctl --user status wallflux.service
-journalctl --user -u wallflux.service -f
-systemctl --user stop wallflux.service
-systemctl --user disable wallflux.service
-```
-
-The unit is `PartOf=graphical-session.target` and started by it. A compositor
-launched from a TTY does not put its environment into the user manager, so
-either import it once per session
-(`systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE`)
-or start the daemon from the compositor's own autostart instead
-(`exec-once = wallfluxd run`), where those variables are already set.
-`wallfluxd run` backgrounds itself once the socket is bound; the unit uses
-`wallfluxd run --foreground` so systemd can supervise it.
-
-## Build from source
-
-Requirements: Rust **1.88+**. No system Wayland library is linked: `wayland-client`
-uses its pure-Rust backend, so the `live` feature needs only libc/libgcc at runtime.
-The AUR build takes the crates from the vendored `vendor-<version>.tar.xz` release
-asset and compiles with `--offline`.
-
-```bash
-cargo build --workspace            # default: degraded-capable everywhere
-cargo build -p wf_daemon --features live   # + live layer-shell backend
-cargo test --workspace --all-features     # --all-features compiles the live backend
-cargo clippy --workspace --all-targets --all-features -- -D warnings   # must be silent
-cargo fmt --all --check
-```
-
-## Run
-
-```bash
-# Start the daemon (backgrounds itself once startup succeeds; --foreground to stay attached).
-wallfluxd run
-# Or with explicit paths:
-wallfluxd run --foreground \
-  --socket "$XDG_RUNTIME_DIR/wallflux/wallflux.sock" \
-  --config ~/.config/wallflux/config.toml \
-  --state ~/.cache/wallflux/state.json
-
+wallflux template init                       # copy the default templates
+$EDITOR ~/.config/wallflux/config.toml       # declare the files you want
+wallfluxd run                                # start the daemon
+wallflux set ~/walls/hero.jpg                # paint + palette + JSON + templates
 wallflux status
-wallflux set ~/walls/hero.jpg -m DP-1 -w 1
-wallflux wallpaper list
-wallflux palette get
-wallflux palette render 'bg={{ colors.background.hex }}'
-wallflux theme get
-wallflux theme set light           # persistent until `theme set auto`
-wallflux template list             # template file → destination, per config entry
-wallflux cache info
-wallflux events                 # stream state-change notifications
-wallflux config get             # effective config + origins
-wallfluxd run --help            # daemon flags
 ```
 
-Config file (`$XDG_CONFIG_HOME/wallflux/config.toml`, default
-`~/.config/wallflux/config.toml`; `$WALLFLUX_CONFIG` overrides the path;
-`WALLFLUX_{TRANSITION,PALETTE_MODE,WALLPAPER_DIR}` override file keys — see
-`docs/configuration.md`):
+`wallflux palette generate` works without the daemon:
+
+```bash
+wallflux palette generate ~/walls/hero.jpg   # ~/.cache/wallflux/palette.json + templates
+wallflux palette show
+wallflux palette render 'bg={{ colors.background.hex }}'
+wallflux template render                     # re-render from palette.json, no image read
+```
+
+## Configuration
+
+`$XDG_CONFIG_HOME/wallflux/config.toml` (default `~/.config/wallflux/config.toml`;
+`$WALLFLUX_CONFIG` overrides the path). Every key is optional:
 
 ```toml
-[daemon]
-autostart_theme = true
-
 [wallpaper]
-transition = "slide"   # slide|fade|none
+transition = "slide"   # slide | fade | none
+duration_ms = 200
 
 [palette]
-mode = "dark"          # dark|light|auto (auto follows the image brightness)
+scheme = ""            # "" | vibrant | expressive | neutral | monochrome
+contrast = 0.0
 cache = true
 
 [theme]
-variant_mode = "auto"  # auto|daemon|none: who owns light/dark
+variant_mode = "auto"  # auto (follow the image) | dark | light
 
-# Every theme file is a template entry: nothing about GTK/kitty/waybar is
-# built into wallflux. See packaging/config.toml.example for commented examples.
-# [templates.waybar]
-# input_path = "~/.config/wallflux/templates/waybar.css"
-# output_path = "~/.config/waybar/colors.css"
-# post_hook = "pkill -USR2 waybar"
+# Every rendered file is an entry. Nothing about GTK/kitty/waybar is built in.
+[templates.gtk3]
+output_path = "~/.config/gtk-3.0/gtk.css"
+
+[templates.hyprland]
+output_path = "~/.config/hypr/generated/colors.conf"
+post_hook = "hyprctl reload"
 ```
 
-## IPC
+Full reference: [docs/configuration.md](docs/configuration.md). Examples for GTK,
+Qt, KDE, Hyprland, Waybar, kitty, foot, alacritty, zellij, tmux, a shell palette
+and a JSON palette ship in `assets/templates/`.
 
-JSON-RPC 2.0, one object per line, over
-`$XDG_RUNTIME_DIR/wallflux/wallflux.sock`. Full method table, params, results,
-error codes and events in `docs/ipc.md`. Examples:
+## Templates
 
-```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"status","params":{}}' \
-  | socat - "UNIX-CONNECT:$XDG_RUNTIME_DIR/wallflux/wallflux.sock"
-```
-
-## Pipeline
+A template is a text file with `{{ … }}` keywords; the extension is irrelevant:
 
 ```text
-wallpaper.set → apply → wallpaper.changed
-              → palette (cache or generate) → palette.changed
-              → theme render + install → theme.changed (partial:true on component failure)
+@define-color background {{ colors.background.hex }};
+@define-color primary    {{ colors.primary.hex }};
+@define-color accent_fg  {{ colors.primary.hex | text_on }};
 ```
 
-No rollbacks: a palette failure keeps the wallpaper; a theme failure keeps the
-palette and reports per-component results. Every failure also emits
-`pipeline.failed` with `data.stage`.
+Every color offers `hex`, `hex_stripped`, `rgb`, `rgba`, `hsl` and the raw
+`red`/`green`/`blue`, plus `.default`/`.dark`/`.light` to pick an assignment
+explicitly. `base16.base00` … `base16.base0F` use the same shape; `source` has
+the same formats without the `.default`/`.dark`/`.light` nesting.
+An undefined variable is an error, so a typo cannot produce a broken theme file.
 
-## Inspiration and Acknowledgments
+Lookup order for a template with no `input_path`:
 
-This project draws inspiration from WallEclipse, ColorEclipse, and Matugen. Its
-goal is to bring wallpaper management, dynamic color palette generation, and
-desktop color application into one unified application, with a more integrated
-architecture and IPC communication.
+```text
+~/.config/wallflux/templates/<name>       your copy
+/usr/share/wallflux/templates/<name>      the installed default
+                                          ↓ else a clear error
+```
 
-The implementation is independently developed and is not intended to be a fork
-or a redistribution of their source code. No endorsement, affiliation, or code
-contribution by those projects is claimed.
+Your copies are never overwritten; deleting one falls back to the default;
+`wallflux template init` seeds the defaults and `wallflux template restore <file>`
+puts one back. See [docs/templates.md](docs/templates.md).
+
+## Palette JSON
+
+Every chain writes `~/.cache/wallflux/palette.json` — the same document templates
+render against, containing `mode`, `is_dark_mode`, `scheme`, `image`, every
+`colors.<role>` in all representations (both assignments) and `base16`. Read it,
+copy it, edit it; `wallflux palette render` and `wallflux template render` can use
+any of it without touching the wallpaper again.
+
+## Build and test
+
+```bash
+cargo build --workspace                     # both binaries
+cargo build -p wallflux --features live     # + live layer-shell backend
+cargo test --workspace --all-features
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo fmt --all --check
+```
+
+Requirements: Rust 1.88+. No system Wayland library is linked (pure-Rust
+`wayland-client`).
+
+## Daemon
+
+`wallfluxd run` backgrounds itself once the socket is bound; `--foreground` stays
+attached for systemd. The daemon owns the layer-shell surfaces, drives animated
+wallpapers and follows workspace switches, so the visible workspace's colors are
+the ones published. Everything else (palette generation, JSON, templates,
+configuration reads) runs in your process.
+
+IPC: JSON-RPC 2.0 over `$XDG_RUNTIME_DIR/wallflux/wallflux.sock` — see
+[docs/ipc.md](docs/ipc.md).
+
+## Inspiration and acknowledgments
+
+The project draws inspiration from WallEclipse, ColorEclipse and Matugen: one
+application for wallpapers, dynamic colors and desktop color application. The
+implementation is independently developed and is not a fork or a redistribution
+of their source code. No endorsement, affiliation or code contribution by those
+projects is claimed.
 
 ## License
 
