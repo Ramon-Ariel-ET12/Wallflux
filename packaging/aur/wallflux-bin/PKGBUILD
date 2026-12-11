@@ -38,7 +38,7 @@ install=wallflux.install
 
 _asset="wallflux-$pkgver-x86_64.tar.zst"
 source=("$_repo/releases/download/v$pkgver/$_asset")
-sha256sums=('409a19dfe4f26e6438cbb0d5d70c4dd604a8ac707fa4ecc5f9bcd4f77b39f290')
+sha256sums=('211c05eb8cf82050f91223d104c85ca916134cb2d91bc99948d518139da56a33')
 
 check() {
   # The tarball is unpacked into $srcdir; the binary and the package must agree
