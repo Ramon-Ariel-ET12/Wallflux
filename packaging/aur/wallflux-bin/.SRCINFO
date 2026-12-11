@@ -17,6 +17,6 @@ pkgbase = wallflux-bin
 	options = !strip
 	options = !debug
 	source = https://github.com/Ramon-Ariel-ET12/Wallflux/releases/download/v0.2.2/wallflux-0.2.2-x86_64.tar.zst
-	sha256sums = 211c05eb8cf82050f91223d104c85ca916134cb2d91bc99948d518139da56a33
+	sha256sums = aaef513e02897e1179a6c9604e4f066f4651cdb8e6bb5957a9d0c06d4e236f20
 
 pkgname = wallflux-bin
