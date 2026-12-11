@@ -61,7 +61,7 @@ a plan; it is the current boundary.
   flag, waits up to 1.5 s for a running paint, then stops external players; a
   paint that was blocked in a hook is skipped, so no player is orphaned. The
   startup chain runs after the socket is live, so a slow first decode or hook
-  never turns into a failed `wallfluxd run`.
+  never turns into a failed `wallflux daemon run`.
 
 ## Verified
 

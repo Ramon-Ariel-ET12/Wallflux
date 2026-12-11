@@ -12,9 +12,10 @@ Type=exec
 # PassEnvironment copies them from the *user manager*; a compositor started
 # from a TTY does not put them there. In that case run once per session
 #   systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
-# or start wallfluxd from the compositor's own autostart instead.
+# or start the daemon from the compositor own autostart instead
+# (`wallflux daemon run`).
 PassEnvironment=WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR
-ExecStart=/usr/bin/wallfluxd run --foreground
+ExecStart=/usr/bin/wallfluxd --foreground
 Restart=on-failure
 RestartSec=2
 # A stale socket from a killed instance must not block startup.

@@ -1,0 +1,83 @@
+# Maintainer: Ramon-Ariel-ET12 <128050805+Ramon-Ariel-ET12@users.noreply.github.com>
+#
+# wallflux-git builds the latest master of the public repository with cargo.
+# It fetches crates from crates.io during the build (normal for a VCS package);
+# wallflux-bin installs the published prebuilt binaries instead.
+#
+# The package installs, but does not enable, a systemd user unit. Start the
+# daemon through the CLI (`wallflux daemon run`) or
+# `systemctl --user enable --now wallflux.service`, not both.
+
+_gh="Ramon-Ariel-ET12"
+_repo="https://github.com/${_gh}/Wallflux"
+
+pkgname=wallflux-git
+pkgver=0.2.0.r0.gf3f4cdc
+pkgrel=1
+pkgdesc="Wallpaper painter, palette and template engine for wlroots compositors (git)"
+arch=('x86_64')
+url="$_repo"
+license=('MIT')
+depends=(
+  'glibc'
+  'libgcc'
+)
+optdepends=(
+  'mpvpaper: animated (GIF/video) wallpapers'
+  'ffmpeg: first frame of a video wallpaper, for the palette'
+  'hyprland: workspace-aware repaints'
+)
+makedepends=('cargo' 'rust' 'git')
+provides=('wallflux')
+conflicts=('wallflux' 'wallflux-bin')
+install=wallflux.install
+source=("git+$_repo.git")
+sha256sums=('SKIP')
+b2sums=('SKIP')
+
+pkgver() {
+  cd Wallflux
+  git describe --long --tags --abbrev=7 2>/dev/null \
+    | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' \
+    || printf 'r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd Wallflux
+  # Rust embeds the absolute path of every source file it can panic in; remap
+  # it so $srcdir does not leak into the binaries.
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/wallflux"
+  # The daemon needs the `live` feature: without it, it runs degraded
+  # (assignments, palettes and templates work; no pixels reach the screen).
+  cargo build --release --locked -p wallflux --features live
+}
+
+check() {
+  cd Wallflux
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/wallflux"
+  # The tests sandbox themselves (temp HOME/XDG dirs, stub PATH): no compositor,
+  # display or network is needed.
+  cargo test --release --locked --workspace --features wallflux/live
+}
+
+package() {
+  cd Wallflux
+  install -Dm755 target/release/wallflux "$pkgdir/usr/bin/wallflux"
+  install -Dm755 target/release/wallfluxd "$pkgdir/usr/bin/wallfluxd"
+
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/wallflux/LICENSE-MIT"
+
+  # The canonical default templates: plain text files the user can copy, edit
+  # or delete. Wallflux never writes here at runtime.
+  install -d "$pkgdir/usr/share/wallflux/templates"
+  install -m644 assets/templates/* "$pkgdir/usr/share/wallflux/templates/"
+
+  install -Dm644 README.md "$pkgdir/usr/share/doc/wallflux/README.md"
+  # Documentation only: never dropped into $HOME or /etc, so an upgrade cannot
+  # overwrite a user's configuration.
+  install -Dm644 packaging/config.toml.example "$pkgdir/usr/share/doc/wallflux/config.toml.example"
+  install -Dm644 packaging/wallflux.service "$pkgdir/usr/lib/systemd/user/wallflux.service"
+
+  install -d "$pkgdir/usr/share/doc/wallflux/docs"
+  install -m644 docs/*.md "$pkgdir/usr/share/doc/wallflux/docs/"
+}

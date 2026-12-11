@@ -3,10 +3,10 @@
 *.orig
 *.rej
 # makepkg artifacts (PKGBUILD and .SRCINFO are tracked)
-packaging/aur/*.pkg.tar.*
-packaging/aur/*.tar.*
-packaging/aur/pkg/
-packaging/aur/src/
-# local `cargo vendor` output (packaging/release.sh)
+packaging/aur/*/*.pkg.tar.*
+packaging/aur/*/*.tar.*
+packaging/aur/*/pkg/
+packaging/aur/*/src/
+# local `cargo vendor` output (release builds)
 /vendor
 /.cargo

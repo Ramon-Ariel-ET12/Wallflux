@@ -66,11 +66,11 @@ jobs:
       run:
         working-directory: packaging/aur
     steps:
-      - name: Install base-devel, rust and namcap
+      - name: Install base-devel, rust, namcap and zstd
         working-directory: /
         run: |
           pacman -Syu --noconfirm
-          pacman -S --needed --noconfirm base-devel rust namcap pacman-contrib git sudo
+          pacman -S --needed --noconfirm base-devel rust namcap pacman-contrib git sudo zstd
 
       - uses: actions/checkout@v4
 
@@ -81,59 +81,72 @@ jobs:
           useradd -m builder
           chown -R builder: "${GITHUB_WORKSPACE}"
 
-      - name: .SRCINFO is up to date
+      - name: .SRCINFO files are up to date
         run: |
-          su builder -c "cd '${GITHUB_WORKSPACE}/packaging/aur' && makepkg --printsrcinfo" \
-            | diff -u .SRCINFO -
+          set -eu
+          for pkg in wallflux-bin wallflux-git; do
+            su builder -c "cd '${GITHUB_WORKSPACE}/packaging/aur/$pkg' && makepkg --printsrcinfo" \
+              | diff -u "$pkg/.SRCINFO" -
+          done
 
-      # Build from *this* commit, not from the published release asset, so a
-      # packaging break is caught on the commit that causes it. The assets are
-      # produced exactly like packaging/release.sh does it.
-      - name: Build the package
+      # Build the release asset from *this* commit, not from a published
+      # release, so a packaging break is caught on the commit that causes it.
+      # The same script produces the published asset.
+      - name: Build wallflux-bin (asset from this commit)
         working-directory: /
         run: |
-          cat > /tmp/build-pkg.sh <<'SCRIPT'
-          set -euo pipefail
-          cd "$GITHUB_WORKSPACE"
-          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-              --exclude=./.git --exclude=./target --exclude=./packaging/aur \
-              --exclude=./vendor --exclude=./.cargo \
-              --transform="s,^\./,wallflux-$pkgver/," \
-              -czf "packaging/aur/wallflux-$pkgver.tar.gz" .
-          cargo vendor --locked --versioned-dirs vendor >/dev/null 2>&1
-          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-              -cf - vendor | xz -9 -T0 > "packaging/aur/vendor-$pkgver.tar.xz"
-          rm -rf vendor
-          cd packaging/aur
-          updpkgsums
-          makepkg -Ccf
-          SCRIPT
-          chown builder: /tmp/build-pkg.sh
-          su builder -c 'bash /tmp/build-pkg.sh'
+          set -eu
+          chown -R builder: "${GITHUB_WORKSPACE}"
+          su builder -c "cd '${GITHUB_WORKSPACE}' && packaging/release.sh --dev"
+          su builder -c "cd '${GITHUB_WORKSPACE}/packaging/aur/wallflux-bin' && makepkg -Ccf"
+
+      # The VCS package must build from this commit too: point it at the local
+      # checkout so the job does not depend on what is pushed.
+      - name: Build wallflux-git (this commit)
+        working-directory: /
+        run: |
+          set -eu
+          chown -R builder: "${GITHUB_WORKSPACE}"
+          sed -i "s|^source=.*|source=(git+file://${GITHUB_WORKSPACE})|" \
+            "${GITHUB_WORKSPACE}/packaging/aur/wallflux-git/PKGBUILD"
+          su builder -c "cd '${GITHUB_WORKSPACE}/packaging/aur/wallflux-git' && makepkg -Ccf"
 
       - name: namcap
         run: |
-          namcap PKGBUILD
-          namcap ./*.pkg.tar.zst
+          namcap wallflux-bin/PKGBUILD
+          namcap wallflux-git/PKGBUILD
+          namcap ./*/*.pkg.tar.zst
 
-      - name: Install the package and run the binaries
+      - name: Install from the package and run the binaries
         working-directory: /
         run: |
-          pacman -U --noconfirm "${GITHUB_WORKSPACE}"/packaging/aur/*.pkg.tar.zst
-          pacman -Qi wallflux
+          set -eu
+          bin_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-bin/*.pkg.tar.zst)
+          git_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-git/*.pkg.tar.zst)
+          pacman -U --noconfirm "$bin_pkg"
+          pacman -Q wallflux-bin
           wallflux --version
-          wallfluxd run --help
+          wallflux daemon --help >/dev/null
+          wallfluxd --help
+          test -f /usr/share/wallflux/templates/gtk3.css
           test -f /usr/lib/systemd/user/wallflux.service
+          pacman -R --noconfirm wallflux-bin
+
+          # The two packages conflict on purpose; only one is installed.
+          pacman -U --noconfirm "$git_pkg"
+          pacman -Q wallflux-git
+          wallflux --version
+          test -f /usr/share/wallflux/templates/gtk3.css
+          pacman -R --noconfirm wallflux-git
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wallflux-package
-          path: packaging/aur/*.pkg.tar.zst
+          name: wallflux-packages
+          path: packaging/aur/*/*.pkg.tar.zst
           if-no-files-found: error
 
   release-assets:
-    name: release assets match the tag
+    name: release asset matches the package
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -141,82 +154,66 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      # `packaging/release.sh` fills the PKGBUILD checksums only once the
-      # release assets for this tree exist. Before that they are `SKIP`, and
-      # there is nothing published to compare against: the checks below are
-      # skipped (loudly) instead of failing on a tree that has not been tagged
-      # and released yet.
-      - name: Are the release assets published for this tree?
+      # `packaging/release.sh` fills the wallflux-bin checksum only once the
+      # asset for this tree exists. Before that it is `SKIP`, and there is
+      # nothing published to compare against: the checks below are skipped
+      # (loudly) instead of failing an unreleased tree.
+      - name: Is the release asset published for this tree?
         id: meta
         run: |
           set -eu
-          if grep -qE "sha256sums=\('[0-9a-f]{64}'" packaging/aur/PKGBUILD; then
+          if grep -qE "sha256sums=\('[0-9a-f]{64}'" packaging/aur/wallflux-bin/PKGBUILD; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=release-assets::PKGBUILD checksums are still SKIP; run packaging/release.sh for this tree and publish the assets to enable this job."
+            echo "::notice title=release-assets::wallflux-bin checksum is still SKIP; run packaging/release.sh for this tree and publish the asset to enable this job."
           fi
 
-      # The AUR package hashes the release tarball, so both the published asset
-      # and the tagged source must agree with the PKGBUILD. The gzip bytes are
-      # not compared: deflate output depends on the zlib build, so the archives
-      # are compared by content instead.
-      - name: Rebuild the source archive from the tag
-        if: steps.meta.outputs.published == 'true'
-        run: |
-          set -eu
-          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          git archive --format=tar.gz --prefix="wallflux-$pkgver/" \
-            -o "/tmp/wallflux-$pkgver.tar.gz" "v$pkgver"
-
-      - name: Download the published assets
+      - name: Download the published asset
         if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v$pkgver"
-          curl -fsSL -o "/tmp/published-$pkgver.tar.gz" "$url/wallflux-$pkgver.tar.gz"
-          curl -fsSL -o "/tmp/published-vendor-$pkgver.tar.xz" "$url/vendor-$pkgver.tar.xz"
+          curl -fsSL -o /tmp/asset.tar.zst "$url/wallflux-$pkgver-x86_64.tar.zst"
 
-      - name: Compare with the PKGBUILD checksums
+      # The checksum in wallflux-bin/PKGBUILD is what `makepkg` will verify for
+      # every user, so it must describe exactly the bytes on the release.
+      - name: The asset matches the wallflux-bin checksum
+        if: steps.meta.outputs.published == 'true'
+        run: |
+          set -eu
+          expected=$(grep -oE '[0-9a-f]{64}' packaging/aur/wallflux-bin/PKGBUILD | head -n 1)
+          actual=$(sha256sum /tmp/asset.tar.zst | cut -d' ' -f1)
+          echo "published: $actual"
+          echo "PKGBUILD : $expected"
+          test "$actual" = "$expected"
+
+      - name: The asset contains the installed layout
+        if: steps.meta.outputs.published == 'true'
+        run: |
+          set -eu
+          tar --zstd -tf /tmp/asset.tar.zst | sort > /tmp/listing
+          for path in \
+            bin/wallflux bin/wallfluxd \
+            lib/systemd/user/wallflux.service \
+            share/licenses/wallflux/LICENSE-MIT \
+            share/doc/wallflux/README.md \
+            share/doc/wallflux/config.toml.example \
+            share/wallflux/templates/gtk3.css
+          do
+            grep -qx "$path" /tmp/listing || {
+              echo "the published asset is missing $path" >&2
+              exit 1
+            }
+          done
+          grep -q '^share/doc/wallflux/docs/.*\.md$' /tmp/listing
+
+      # The asset is built from the tag, and the tag must be the tree being
+      # tested: a mismatch means a stale asset was attached to a new tag.
+      - name: The tag points at this commit
         if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          cd packaging/aur
-          # `makepkg` only exists in the Arch job; read the two checksums straight
-          # from the PKGBUILD. They are the only 64-character hex strings there.
-          mapfile -t expected < <(grep -oE '[0-9a-f]{64}' PKGBUILD)
-          test "${#expected[@]}" -eq 2
-          actual_src=$(sha256sum "/tmp/published-$pkgver.tar.gz" | cut -d' ' -f1)
-          actual_vendor=$(sha256sum "/tmp/published-vendor-$pkgver.tar.xz" | cut -d' ' -f1)
-          echo "published source : $actual_src"
-          echo "PKGBUILD source  : ${expected[0]}"
-          echo "published vendor : $actual_vendor"
-          echo "PKGBUILD vendor  : ${expected[1]}"
-          test "$actual_src" = "${expected[0]}"
-          test "$actual_vendor" = "${expected[1]}"
-
-      - name: Compare the published source with the tag
-        if: steps.meta.outputs.published == 'true'
-        run: |
-          set -eu
-          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          # Compare the uncompressed payload, not the gzip stream.
-          tar xzf "/tmp/published-$pkgver.tar.gz" -O | sha256sum | cut -d' ' -f1 > /tmp/published.payload
-          tar xzf "/tmp/wallflux-$pkgver.tar.gz" -O | sha256sum | cut -d' ' -f1 > /tmp/rebuilt.payload
-          echo "published payload: $(cat /tmp/published.payload)"
-          echo "rebuilt payload  : $(cat /tmp/rebuilt.payload)"
-          cmp /tmp/published.payload /tmp/rebuilt.payload
-
-      - name: Check the vendored crates match Cargo.lock
-        if: steps.meta.outputs.published == 'true'
-        run: |
-          set -eu
-          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          tar xJf "/tmp/published-vendor-$pkgver.tar.xz" -C /tmp
-          rm -rf /tmp/vendor-check
-          cargo vendor --locked --versioned-dirs /tmp/vendor-check > /dev/null
-          diff -r /tmp/vendor /tmp/vendor-check
+          test "$(git rev-parse "v$pkgver^{commit}")" = "$GITHUB_SHA"

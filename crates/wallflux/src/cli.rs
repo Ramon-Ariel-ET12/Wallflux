@@ -285,8 +285,13 @@ struct DaemonCmd {
 
 #[derive(Debug, Subcommand)]
 enum DaemonSub {
+    /// Start the daemon (detached unless --foreground)
     Run(DaemonRunArgs),
+    /// Stop the daemon if it is running, then start it again
+    Restart(DaemonRunArgs),
+    /// Ask the running daemon for its version, uptime and engine state
     Status,
+    /// Stop the running daemon and its external players
     Stop,
 }
 
@@ -386,8 +391,10 @@ fn applied_json(applied: &Applied) -> Value {
 fn run(cli: Cli) -> i32 {
     // `daemon run` starts the daemon; it needs no socket.
     if let Command::Daemon(d) = &cli.cmd {
-        if let DaemonSub::Run(args) = &d.cmd {
-            return daemon_run(args, cli.socket);
+        match &d.cmd {
+            DaemonSub::Run(args) => return daemon_run(args, cli.socket),
+            DaemonSub::Restart(args) => return daemon_restart(args, cli.socket),
+            _ => {}
         }
     }
     let outcome = dispatch(&cli);
@@ -530,7 +537,9 @@ fn dispatch(cli: &Cli) -> Outcome {
         Command::Daemon(d) => match &d.cmd {
             DaemonSub::Status => remote(&sock, crate::ipc::methods::STATUS, json!({})),
             DaemonSub::Stop => remote(&sock, crate::ipc::methods::DAEMON_QUIT, json!({})),
-            DaemonSub::Run(_) => unreachable!("handled in run()"),
+            DaemonSub::Run(_) | DaemonSub::Restart(_) => {
+                unreachable!("handled in run()")
+            }
         },
         Command::Reload => remote(&sock, crate::ipc::methods::DAEMON_RELOAD, json!({})),
     }
@@ -542,7 +551,7 @@ fn remote(socket: &Path, method: &'static str, params: Value) -> Outcome {
         .map_err(|e| match e {
             crate::ipc::IpcError::Unreachable(_) => {
                 eprintln!(
-                    "wallflux: daemon unreachable at {} (is wallfluxd running?)",
+                    "wallflux: daemon unreachable at {} (start it with `wallflux daemon run`)",
                     socket.display()
                 );
                 EXIT_UNREACHABLE
@@ -727,7 +736,7 @@ fn render_human(method: &str, value: &Value) -> String {
             let up = value.get("uptime_s").and_then(Value::as_u64).unwrap_or(0);
             let engines = value.get("engines");
             format!(
-                "wallfluxd {} · up {}s · degraded: {}\nwallpaper: {}\ncolor: {}\ntheme: {}\nlast pipeline seq: {}",
+                "wallflux {} · daemon up {}s · degraded: {}\nwallpaper: {}\ncolor: {}\ntheme: {}\nlast pipeline seq: {}",
                 value.get("version").and_then(Value::as_str).unwrap_or("?"),
                 up,
                 value.get("degraded").and_then(Value::as_bool).unwrap_or(false),
@@ -1083,16 +1092,35 @@ fn events(socket: &Path, args: &EventsArgs) -> Outcome {
     Ok(("events", json!({})))
 }
 
+/// Stop the daemon if it is running, then start it again. The stop is
+/// best-effort: a restart must also work when nothing was running.
+fn daemon_restart(args: &DaemonRunArgs, socket: Option<PathBuf>) -> i32 {
+    let sock = socket.clone().unwrap_or_else(crate::ipc::socket_path);
+    let _ = call(&sock, crate::ipc::methods::DAEMON_QUIT, json!({}));
+    // Give the old process a moment to release the socket (it stops its
+    // players before replying, so this is not just the reply latency).
+    for _ in 0..50 {
+        if !crate::ipc::is_live(&sock) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    daemon_run(args, socket)
+}
+
 fn daemon_run(args: &DaemonRunArgs, socket: Option<PathBuf>) -> i32 {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("wallfluxd"));
-    // Prefer the real daemon binary next to us.
+    // The daemon is a separate process and lives next to this binary; the
+    // package installs both, so a packaged CLI always starts a packaged daemon.
     let daemon = exe.with_file_name("wallfluxd");
     if !daemon.is_file() {
-        eprintln!("wallflux: wallfluxd not found next to {}", exe.display());
+        eprintln!(
+            "wallflux: the wallfluxd binary is missing next to {} (build the whole package)",
+            exe.display()
+        );
         return EXIT_ENGINE;
     }
     let mut cmd = std::process::Command::new(daemon);
-    cmd.arg("run");
     if args.foreground {
         cmd.arg("--foreground");
     }
@@ -1105,7 +1133,7 @@ fn daemon_run(args: &DaemonRunArgs, socket: Option<PathBuf>) -> i32 {
         Ok(st) if st.success() => 0,
         Ok(st) => st.code().unwrap_or(EXIT_ENGINE),
         Err(e) => {
-            eprintln!("wallflux: cannot start wallfluxd: {e}");
+            eprintln!("wallflux: cannot start the daemon: {e}");
             EXIT_ENGINE
         }
     }
@@ -1124,6 +1152,35 @@ mod tests {
         let mut full = vec!["wallflux", "--socket", "/nonexistent-wallflux-test.sock"];
         full.extend_from_slice(args);
         Cli::try_parse_from(full).unwrap()
+    }
+
+    /// The CLI is the daemon's whole command surface.
+    #[test]
+    fn daemon_lifecycle_verbs_parse() {
+        for (argv, expect) in [
+            (vec!["daemon", "run"], "run"),
+            (vec!["daemon", "restart"], "restart"),
+            (vec!["daemon", "status"], "status"),
+            (vec!["daemon", "stop"], "stop"),
+        ] {
+            let Command::Daemon(d) = parse(&argv).cmd else {
+                panic!("{argv:?} is not a daemon command");
+            };
+            let got = match d.cmd {
+                DaemonSub::Run(_) => "run",
+                DaemonSub::Restart(_) => "restart",
+                DaemonSub::Status => "status",
+                DaemonSub::Stop => "stop",
+            };
+            assert_eq!(got, expect);
+        }
+        let Command::Daemon(d) = parse(&["daemon", "run", "--foreground"]).cmd else {
+            panic!("daemon run is not a daemon command");
+        };
+        let DaemonSub::Run(args) = d.cmd else {
+            panic!("daemon run parsed as another verb");
+        };
+        assert!(args.foreground);
     }
 
     #[test]

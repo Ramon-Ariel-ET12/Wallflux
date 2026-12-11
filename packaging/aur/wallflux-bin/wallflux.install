@@ -11,14 +11,16 @@ compositor and writes palette files into your own $HOME. Do not run it as root.
                  `wallflux template restore <file>` puts one default back.
   Palette:       ~/.cache/wallflux/palette.json (regenerate with
                  `wallflux palette generate <wallpaper>`)
+  Daemon:        wallflux daemon run     (start; the CLI manages it)
+                 wallflux daemon status  wallflux daemon stop
   Status:        wallflux status
 
 Every output file is a [templates.<name>] entry in your config.toml: Wallflux
 itself knows nothing about GTK, KDE, Qt or any particular bar.
 
 The package installs, but does not enable or start, a systemd user unit.
-Enable it for your user session, or start wallfluxd from your compositor's
-autostart instead:
+Enable it for your user session, or start the daemon from your compositor's
+autostart (`wallflux daemon run`) instead:
 
   systemctl --user enable --now wallflux.service
   systemctl --user status wallflux.service

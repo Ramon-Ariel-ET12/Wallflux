@@ -1,14 +1,15 @@
 # Installation
 
-## Arch Linux package
+## Arch Linux
 
-```bash
-cd packaging/aur
-makepkg -Ccf
-sudo pacman -U ./wallflux-*.pkg.tar.zst
-```
+Two AUR packages build from this repository; pick one:
 
-The package contains:
+| Package | What it installs |
+|---|---|
+| `wallflux-bin` | prebuilt binaries from the release (no Rust needed) |
+| `wallflux-git` | builds the latest `master` with cargo |
+
+Both provide and conflict with `wallflux`. Either one installs:
 
 | Path | Content |
 |---|---|
@@ -22,10 +23,21 @@ Optional dependencies: `mpvpaper` (animated wallpapers), `ffmpeg` (a video's
 first frame for the palette), `hyprland` (workspace-aware repaints). A missing
 tool only disables that step; it is reported, never fatal.
 
+The package owns `/usr/bin`. If you previously symlinked a development build into
+`~/.local/bin` (`ln -s ~/Projects/Wallflux/target/release/wallflux{,d} …`),
+remove those links: `~/.local/bin` comes first in `PATH`, so they silently shadow
+the package and pin your session to whatever is in `target/release`.
+
 Removing the package leaves everything Wallflux wrote into your home directory in
 place (`palette.json`, the assignment files, the rendered templates and your
 template copies) — delete `~/.config/wallflux/` and `~/.cache/wallflux/`
 yourself if you want them gone.
+
+### Building the package locally
+
+`packaging/release.sh` produces the prebuilt tarball that `wallflux-bin` consumes
+and refreshes both checksums files; the tag must exist first. CI runs `makepkg`
+for both packages on every push.
 
 ## From source
 
@@ -41,16 +53,17 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
 ```
 
-Install the binaries and the templates by hand for a source checkout:
+Run the development build from the checkout rather than putting it on `PATH`:
 
 ```bash
-install -Dm755 target/release/wallflux target/release/wallfluxd ~/.local/bin/
-install -Dm644 assets/templates/* /usr/local/share/wallflux/templates/
+./target/release/wallflux daemon run
+./target/release/wallflux set ~/walls/hero.jpg
 ```
 
-(`/usr/local/share` is in the default `$XDG_DATA_DIRS`, so it is found
-automatically. `WALLFLUX_SYSTEM_TEMPLATES_DIR` replaces the list for an
-unpackaged install.)
+`wallflux daemon run` starts the daemon binary that sits next to the CLI, so the
+two always come from the same build. For an unpackaged install of the template
+data, `WALLFLUX_SYSTEM_TEMPLATES_DIR` points the catalog at any directory;
+`/usr/local/share` is already in the default `$XDG_DATA_DIRS`.
 
 ## First run
 
@@ -58,7 +71,7 @@ unpackaged install.)
 wallflux template init                     # copy the default templates
 $EDITOR ~/.config/wallflux/config.toml     # declare the files you want written
 wallflux palette generate ~/walls/hero.jpg # palette + palette.json + templates
-wallfluxd run                              # start the daemon
+wallflux daemon run                        # start the daemon
 wallflux status
 ```
 
@@ -85,9 +98,10 @@ systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
 ```
 
 or start the daemon from the compositor's own autostart
-(`exec-once = wallfluxd run`), where those variables are already set.
-`wallfluxd run` backgrounds itself once the socket is bound; the unit uses
-`wallfluxd run --foreground` so systemd can supervise it.
+(`exec-once = wallflux daemon run`), where those variables are already set.
+`wallflux daemon run` returns once the socket is bound; the unit uses
+`/usr/bin/wallfluxd --foreground` so systemd can supervise it directly. Run one
+or the other, not both: the second instance exits with "another daemon owns …".
 
 A compositor that is not Hyprland still works: assignments, palettes, templates
 and the JSON export are unaffected. Workspace-following and the live pixel

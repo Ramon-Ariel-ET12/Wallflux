@@ -1,0 +1,24 @@
+pkgbase = wallflux-git
+	pkgdesc = Wallpaper painter, palette and template engine for wlroots compositors (git)
+	pkgver = 0.2.0.r0.gf3f4cdc
+	pkgrel = 1
+	url = https://github.com/Ramon-Ariel-ET12/Wallflux
+	install = wallflux.install
+	arch = x86_64
+	license = MIT
+	makedepends = cargo
+	makedepends = rust
+	makedepends = git
+	depends = glibc
+	depends = libgcc
+	optdepends = mpvpaper: animated (GIF/video) wallpapers
+	optdepends = ffmpeg: first frame of a video wallpaper, for the palette
+	optdepends = hyprland: workspace-aware repaints
+	provides = wallflux
+	conflicts = wallflux
+	conflicts = wallflux-bin
+	source = git+https://github.com/Ramon-Ariel-ET12/Wallflux.git
+	sha256sums = SKIP
+	b2sums = SKIP
+
+pkgname = wallflux-git

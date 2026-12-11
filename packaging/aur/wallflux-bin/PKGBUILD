@@ -1,0 +1,57 @@
+# Maintainer: Ramon-Ariel-ET12 <128050805+Ramon-Ariel-ET12@users.noreply.github.com>
+#
+# wallflux-bin installs the prebuilt binaries and data files published with the
+# GitHub release for the tag. Nothing is compiled here.
+#
+# The asset is produced by packaging/release.sh in the upstream repository,
+# which also refreshes the checksum below and the .SRCINFO. Never replace an
+# asset that was already published for a tag.
+#
+# The package installs, but does not enable, a systemd user unit. Start the
+# daemon through the CLI (`wallflux daemon run`) or
+# `systemctl --user enable --now wallflux.service`, not both.
+
+_gh="Ramon-Ariel-ET12"
+_repo="https://github.com/${_gh}/Wallflux"
+
+pkgname=wallflux-bin
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Wallpaper painter, palette and template engine for wlroots compositors (prebuilt)"
+arch=('x86_64')
+url="$_repo"
+license=('MIT')
+depends=(
+  'glibc'
+  # Rust binaries link libgcc_s (panic=unwind).
+  'libgcc'
+)
+optdepends=(
+  'mpvpaper: animated (GIF/video) wallpapers'
+  'ffmpeg: first frame of a video wallpaper, for the palette'
+  'hyprland: workspace-aware repaints'
+)
+provides=('wallflux')
+conflicts=('wallflux' 'wallflux-git')
+options=('!strip' '!debug')
+install=wallflux.install
+
+_asset="wallflux-$pkgver-x86_64.tar.zst"
+source=("$_repo/releases/download/v$pkgver/$_asset")
+sha256sums=('SKIP')
+
+check() {
+  # The tarball is unpacked into $srcdir; the binary and the package must agree
+  # on the version, or a wrong asset was attached to the tag.
+  "$srcdir/bin/wallflux" --version | grep -qx "wallflux $pkgver" || {
+    echo "asset version does not match $pkgver" >&2
+    return 1
+  }
+}
+
+package() {
+  cd "$srcdir"
+  install -d "$pkgdir/usr"
+  # The asset root is exactly the /usr tree: bin/, lib/, share/.
+  cp -a bin lib share "$pkgdir/usr/"
+}

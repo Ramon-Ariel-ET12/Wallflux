@@ -521,9 +521,16 @@ impl Daemon {
 // Entry point
 // ---------------------------------------------------------------------------
 
+/// The daemon has no command surface: it is started and managed by the
+/// `wallflux` CLI (`wallflux daemon run|restart|status|stop`), which is also
+/// what the user service and the compositor autostart call. The flags below
+/// are a transport detail of that launcher, not a second interface.
 fn print_usage() {
     eprintln!(
-        "Usage: wallfluxd run [--foreground] [--socket PATH] [--config PATH] [--state PATH]\n\
+        "wallfluxd [--foreground] [--socket PATH] [--config PATH] [--state PATH]\n\
+         \n\
+         This is the Wallflux daemon. Start it with `wallflux daemon run`\n\
+         (or `wallflux daemon restart`), and inspect it with `wallflux status`.\n\
          \n\
          --foreground  stay attached (default when stdout is not a terminal)\n\
          --socket PATH override the IPC socket path\n\
@@ -538,10 +545,8 @@ pub fn main() {
     let mut socket: Option<PathBuf> = None;
     let mut config: Option<PathBuf> = None;
     let mut state: Option<PathBuf> = None;
-    let mut run = false;
     while let Some(a) = args.next() {
         match a.as_str() {
-            "run" => run = true,
             "--foreground" => foreground = true,
             "--socket" => socket = args.next().map(PathBuf::from),
             "--config" => config = args.next().map(PathBuf::from),
@@ -551,21 +556,18 @@ pub fn main() {
                 return;
             }
             other => {
-                eprintln!("wallfluxd: unknown argument '{other}'");
-                print_usage();
+                eprintln!(
+                    "wallfluxd: unexpected argument '{other}' \
+                     (start it with `wallflux daemon run`)"
+                );
                 std::process::exit(2);
             }
         }
     }
-    if !run {
-        eprintln!("wallfluxd: expected 'run'");
-        print_usage();
-        std::process::exit(2);
-    }
 
     // Background by default: re-spawn detached with --foreground and block
     // until the child reports that it actually started (socket bound, engines
-    // open). Otherwise `wallfluxd run && wallflux status` raced, and every
+    // open). Otherwise `wallflux daemon run && wallflux status` raced, and every
     // startup failure was written to /dev/null while the wrapper exited 0.
     if !foreground {
         let exe = match std::env::current_exe() {
@@ -583,7 +585,7 @@ pub fn main() {
             }
         };
         let mut cmd = std::process::Command::new(exe);
-        cmd.arg("run").arg("--foreground");
+        cmd.arg("--foreground");
         if let Some(s) = &socket {
             cmd.arg("--socket").arg(s);
         }
@@ -797,7 +799,7 @@ fn serve(
     ready.ready();
 
     // The first palette + paint run after readiness: a cold decode or a slow
-    // hook must not make `wallfluxd run` look like a startup failure, and the
+    // hook must not make `wallflux daemon run` look like a startup failure, and the
     // socket is already bound so a client can connect and wait.
     {
         let daemon = Arc::clone(&daemon);

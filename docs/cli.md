@@ -3,8 +3,13 @@
 `wallflux` has two kinds of commands: **local** ones that run in your process and
 need no daemon (palette generation, JSON export, template rendering and the
 template catalog, configuration reads), and **daemon** ones that speak JSON-RPC
-to `wallfluxd` (painting, previews, the light/dark override, status, cache and
+to the daemon (painting, previews, the light/dark override, status, cache and
 events).
+
+`wallflux` is the interface, including the daemon's lifecycle. `wallfluxd` is the
+process behind it — it has no commands of its own, and you never need to call it
+directly: `wallflux daemon run` starts it, `wallflux daemon restart` replaces it,
+`wallflux daemon stop` ends it.
 
 Exit codes: `0` success, `1` engine error, `2` usage error, `3` daemon
 unreachable. `--json` prints the raw reply of every command.
@@ -66,14 +71,23 @@ wallflux theme set auto       # back to [theme] variant_mode
 ## Daemon
 
 ```bash
-wallfluxd run                 # start in the background, wait until it is ready
-wallfluxd run --foreground     # stay attached (systemd, debugging)
+wallflux daemon run            # start detached; exits once the socket is bound
+wallflux daemon run --foreground   # stay attached (the user unit, debugging)
+wallflux daemon restart        # stop if running, then start
 wallflux daemon status
 wallflux daemon stop
-wallflux status               # engines, degraded state, last chain
-wallflux reload               # re-read config.toml and repaint
+wallflux status                # engines, degraded state, last chain
+wallflux reload                # re-read config.toml and repaint
 wallflux events [--event palette.changed]
 ```
+
+Why a separate process at all: the wallpaper has to outlive the command that set
+it, animate its transitions, own one layer-shell surface per output on the thread
+that created them, and keep `mpvpaper` children. Everything else runs in your
+process. `wallfluxd` exists as its own binary so the process is identifiable —
+`pgrep -x wallfluxd`, `killall wallfluxd`, `systemctl --user status wallflux` —
+and it takes options only (`--foreground`, `--socket`, `--config`, `--state`):
+the CLI is the command surface.
 
 ## Cache and configuration (daemon / local)
 

@@ -154,8 +154,8 @@ fn unique() -> u64 {
 }
 
 fn daemon_command(root: &Path, sock: &Path, foreground: bool) -> Command {
+    // The daemon takes options only: the CLI is its interface.
     let mut command = Command::new(env!("CARGO_BIN_EXE_wallfluxd"));
-    command.arg("run");
     if foreground {
         command.arg("--foreground");
     }
@@ -1064,6 +1064,31 @@ fn cli_config_get_reports_value_and_origin() {
     assert!(value.as_str().unwrap().ends_with("wallflux/config.toml"));
 }
 
+/// `wallfluxd` is a daemon, not a CLI: it takes options only, and the error for
+/// the old `run` verb points at the command that does exist.
+#[test]
+fn the_daemon_rejects_a_command_verb() {
+    let out = Command::new(env!("CARGO_BIN_EXE_wallfluxd"))
+        .arg("run")
+        .output()
+        .expect("run wallfluxd");
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("unexpected argument 'run'"), "{stderr}");
+    assert!(stderr.contains("wallflux daemon run"), "{stderr}");
+
+    let help = Command::new(env!("CARGO_BIN_EXE_wallfluxd"))
+        .arg("--help")
+        .output()
+        .expect("wallfluxd --help");
+    assert!(help.status.success());
+    let usage =
+        String::from_utf8_lossy(&help.stderr).to_string() + &String::from_utf8_lossy(&help.stdout);
+    assert!(usage.contains("wallfluxd [--foreground]"), "{usage}");
+    // No verb in the usage line: the daemon has no command surface.
+    assert!(!usage.contains("wallfluxd run"), "{usage}");
+}
+
 /// The daemon commands report an unreachable daemon with exit code 3.
 #[test]
 fn cli_reports_an_unreachable_daemon() {
@@ -1076,7 +1101,11 @@ fn cli_reports_an_unreachable_daemon() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stderr).contains("unreachable"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("unreachable"));
+    // The CLI is the interface: it tells you how to start the daemon instead of
+    // naming a second binary at the user.
+    assert!(stderr.contains("wallflux daemon run"));
 }
 
 // ---------------------------------------------------------------------------

@@ -43,10 +43,11 @@ docs/                  architecture, configuration, templates, cli, ipc,
 
 ## Install on Arch Linux
 
+Two AUR packages build from this repository:
+
 ```bash
-cd packaging/aur
-makepkg -Ccf
-sudo pacman -U ./wallflux-*.pkg.tar.zst
+paru -S wallflux-bin     # prebuilt binaries from the release
+paru -S wallflux-git     # builds the latest master with cargo
 ```
 
 The package builds both binaries with the live layer-shell backend and installs
@@ -62,7 +63,7 @@ systemd user unit.
 ```bash
 wallflux template init                       # copy the default templates
 $EDITOR ~/.config/wallflux/config.toml       # declare the files you want
-wallfluxd run                                # start the daemon
+wallflux daemon run                          # start the daemon
 wallflux set ~/walls/hero.jpg                # paint + palette + JSON + templates
 wallflux status
 ```
@@ -158,8 +159,10 @@ Requirements: Rust 1.88+. No system Wayland library is linked (pure-Rust
 
 ## Daemon
 
-`wallfluxd run` backgrounds itself once the socket is bound; `--foreground` stays
-attached for systemd. The daemon owns the layer-shell surfaces, drives animated
+`wallflux daemon run` starts the daemon detached and returns once the socket is
+bound; `--foreground` stays attached for systemd. `wallflux` is the whole
+interface — `daemon run|restart|status|stop`, `status`, `reload` — and
+`wallfluxd` is only the process behind it. The daemon owns the layer-shell surfaces, drives animated
 wallpapers and follows workspace switches, so the visible workspace's colors are
 the ones published. Everything else (palette generation, JSON, templates,
 configuration reads) runs in your process.

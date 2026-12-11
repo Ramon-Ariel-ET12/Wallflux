@@ -1,54 +1,125 @@
 #!/bin/sh
-# Build the two assets of a Wallflux release and refresh the packaging metadata.
+# Build the wallflux-bin asset and refresh the packaging metadata.
 #
-# Usage: packaging/release.sh      (from a clean checkout, after tagging)
+# Usage:
+#   packaging/release.sh          tagged release: refuses a dirty tree and
+#                                 requires the tag, builds from it, updates
+#                                 the wallflux-bin checksum (checksums belong
+#                                 to the published bytes)
+#   packaging/release.sh --dev    build the asset from this checkout (CI and
+#                                 local smoke tests); same layout, no tag
 #
-# Produces, next to the PKGBUILD:
-#   wallflux-$pkgver.tar.gz   git archive of the tag (deterministic)
-#   vendor-$pkgver.tar.xz     cargo vendor of the same tree
-# and rewrites the PKGBUILD checksums plus .SRCINFO. Attach both tarballs to the
-# GitHub release, then commit PKGBUILD and .SRCINFO to the AUR repository.
+# Produces packaging/aur/wallflux-bin/wallflux-$pkgver-x86_64.tar.zst with the
+# prebuilt /usr tree (bin/, lib/, share/) and regenerates both .SRCINFO files.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 srcdir=packaging/aur
+mode=release
+case "${1:-}" in
+    --dev) mode=dev ;;
+    "") ;;
+    *)
+        echo "release: unknown argument '$1' (only --dev is accepted)" >&2
+        exit 2
+        ;;
+esac
+
+die() {
+    echo "release: $*" >&2
+    exit 1
+}
 
 pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-[ -n "$pkgver" ] || {
-    echo "release: cannot read the workspace version from Cargo.toml" >&2
-    exit 1
-}
+[ -n "$pkgver" ] || die "cannot read the workspace version from Cargo.toml"
 tag="v$pkgver"
 
-if [ -n "$(git status --porcelain)" ]; then
-    echo "release: working tree is dirty; commit before building release assets" >&2
-    exit 1
+tmp=$(mktemp -d)
+stage="$tmp/stage"
+# shellcheck disable=SC2064
+trap "rm -rf '$tmp'" EXIT INT TERM
+
+if [ "$mode" = release ]; then
+    [ -z "$(git status --porcelain)" ] \
+        || die "working tree is dirty; commit before building release assets"
+    git rev-parse -q --verify "refs/tags/$tag" >/dev/null \
+        || die "tag $tag does not exist (git tag -a $tag -m \"$pkgver\")"
+    echo "release: extracting $tag"
+    git archive --format=tar --prefix=src/ "$tag" | tar -x -C "$tmp"
+    work="$tmp/src"
+else
+    echo "release: building from the working tree"
+    work="$root"
 fi
-git rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
-    echo "release: tag $tag does not exist (git tag -a $tag -m \"$pkgver\")" >&2
-    exit 1
-}
 
-src="$srcdir/wallflux-$pkgver.tar.gz"
-vendor="$srcdir/vendor-$pkgver.tar.xz"
+[ -f "$work/Cargo.toml" ] || die "no Cargo.toml in $work"
+grep -q "^version = \"$pkgver\"" "$work/Cargo.toml" \
+    || die "the source tree is not version $pkgver"
 
-# `.gitattributes` marks packaging/aur export-ignore: the PKGBUILD must not be
-# inside the tree whose checksum it carries.
-git archive --format=tar.gz --prefix="wallflux-$pkgver/" -o "$src" "$tag"
+echo "release: building the daemon and the CLI"
+(
+    cd "$work"
+    # A stable path in the binaries: the build directory must not leak into
+    # panic messages or make the package depend on where it was compiled.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$work=/usr/src/wallflux"
+    cargo build --release --locked -p wallflux --features live
+)
 
-# Every crate from Cargo.lock, so build() and check() run with --offline.
-# xz keeps the asset at ~7 MB instead of ~16 MB for gzip.
-rm -rf vendor
-cargo vendor --locked --versioned-dirs vendor >/dev/null
-tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-    -cf - vendor | xz -9 -T0 > "$vendor"
-rm -rf vendor
+echo "release: staging the /usr tree"
+install -d \
+    "$stage/bin" \
+    "$stage/lib/systemd/user" \
+    "$stage/share/licenses/wallflux" \
+    "$stage/share/doc/wallflux/docs" \
+    "$stage/share/wallflux/templates"
+install -m755 "$work/target/release/wallflux" "$work/target/release/wallfluxd" "$stage/bin/"
+install -m644 "$work/packaging/wallflux.service" "$stage/lib/systemd/user/wallflux.service"
+install -m644 "$work/LICENSE-MIT" "$stage/share/licenses/wallflux/LICENSE-MIT"
+install -m644 "$work/README.md" "$work/packaging/config.toml.example" "$stage/share/doc/wallflux/"
+install -m644 "$work/docs/"*.md "$stage/share/doc/wallflux/docs/"
+install -m644 "$work/assets/templates/"* "$stage/share/wallflux/templates/"
 
-(cd "$srcdir" && updpkgsums && makepkg --printsrcinfo > .SRCINFO)
+asset="$srcdir/wallflux-bin/wallflux-$pkgver-x86_64.tar.zst"
+echo "release: packing $asset"
+# Deterministic archive: sorted names, fixed metadata, no build paths.
+(cd "$stage" && tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 \
+    --numeric-owner -cf - bin lib share | zstd -19 -T0 -q -o "$root/$asset")
+
+# Assertions on the packed layout: a package that installs the wrong tree is
+# worse than a failed script.
+listing=$(tar --zstd -tf "$asset")
+for path in \
+    bin/wallflux bin/wallfluxd \
+    lib/systemd/user/wallflux.service \
+    share/licenses/wallflux/LICENSE-MIT \
+    share/doc/wallflux/README.md share/doc/wallflux/config.toml.example \
+    share/wallflux/templates/gtk3.css
+do
+    printf '%s\n' "$listing" | grep -qx "$path" \
+        || die "the asset is missing $path"
+done
+printf '%s\n' "$listing" | grep -q '^share/doc/wallflux/docs/.*\.md$' \
+    || die "the asset has no documentation"
+"$stage/bin/wallflux" --version | grep -qx "wallflux $pkgver" \
+    || die "the built binary does not report version $pkgver"
+
+echo "release: refreshing the packaging metadata"
+# `updpkgsums` reads the asset from the package directory, where it was just
+# written, so nothing is downloaded.
+(cd "$srcdir/wallflux-bin" && updpkgsums && makepkg --printsrcinfo > .SRCINFO)
+# A VCS source has no checksum to compute; only regenerate the metadata.
+(cd "$srcdir/wallflux-git" && makepkg --printsrcinfo > .SRCINFO)
 
 echo
-sha256sum "$src" "$vendor"
-echo
-echo "Attach both files to the GitHub release $tag, then commit"
-echo "$srcdir/PKGBUILD and $srcdir/.SRCINFO to the AUR repository."
+sha256sum "$asset"
+if [ "$mode" = release ]; then
+    echo
+    echo "Attach the tarball to the release:"
+    echo "  gh release create $tag --title $tag $asset"
+    echo "  # or, if the release already exists:"
+    echo "  gh release upload $tag $asset --clobber"
+    echo
+    echo "Then commit $srcdir/wallflux-bin/PKGBUILD and both .SRCINFO files,"
+    echo "and push."
+fi

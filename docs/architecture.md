@@ -73,12 +73,13 @@ palette render never blocks the IPC accept loop.
 
 ## Daemon lifecycle
 
-`wallfluxd run` starts in the background: the parent spawns the daemon with
-`--foreground` and a one-line readiness pipe, then exits with the child's real
-startup outcome. Invalid configuration, an unreadable state file and a socket
-owned by another daemon all reach the caller's exit code and stderr, so
-`wallfluxd run && wallflux status` cannot race. `--foreground` stays attached for
-systemd.
+`wallflux daemon run` starts it in the background: the CLI spawns `wallfluxd`
+with `--foreground` and a one-line readiness pipe, then exits with the child's
+real startup outcome. Invalid configuration, an unreadable state file and a
+socket owned by another daemon all reach the caller's exit code and stderr, so
+`wallflux daemon run && wallflux status` cannot race. `--foreground` stays
+attached for systemd. The daemon has no commands of its own; the CLI is the
+interface.
 
 Shutdown is ordered: `daemon.quit` is answered first, then the daemon publishes
 `engine.status_changed{daemon,stopping}`, stops external players (children of
