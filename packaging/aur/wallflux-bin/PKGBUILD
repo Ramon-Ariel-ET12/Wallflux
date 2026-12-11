@@ -15,7 +15,7 @@ _gh="Ramon-Ariel-ET12"
 _repo="https://github.com/${_gh}/Wallflux"
 
 pkgname=wallflux-bin
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Wallpaper painter, palette and template engine for wlroots compositors (prebuilt)"
 arch=('x86_64')

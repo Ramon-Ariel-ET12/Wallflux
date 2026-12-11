@@ -331,9 +331,10 @@ impl Pipeline {
         let Some(path) = path else {
             return;
         };
-        // Record what the compositor was showing so the first switch animates
-        // from it (and knows its direction) and so the first forced paint has
-        // a frame cache entry instead of decoding twice. Also under the lock:
+        // Record what the compositor is showing: the first forced paint then
+        // has a frame cache entry instead of decoding twice, and a redundant
+        // repaint of the same mapping is skipped. (A switch does not animate:
+        // the compositor animates it, and the paint cuts.) Also under the lock:
         // the worker must not have painted a newer target in between.
         for m in &active {
             if let Some(showing) = visible(&m.name, m.workspace) {

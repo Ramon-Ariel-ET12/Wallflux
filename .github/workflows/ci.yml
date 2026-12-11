@@ -209,11 +209,19 @@ jobs:
           done
           grep -q '^share/doc/wallflux/docs/.*\.md$' /tmp/listing
 
-      # The asset is built from the tag, and the tag must be the tree being
-      # tested: a mismatch means a stale asset was attached to a new tag.
-      - name: The tag points at this commit
+      # The asset is built from the tag. The tag does not have to be this exact
+      # commit: the checksum commit that follows a release only touches
+      # packaging/, which is excluded from the archive, so the built tree is the
+      # same. Any other difference means the asset is stale.
+      - name: The tag has the same source as this commit
         if: steps.meta.outputs.published == 'true'
         run: |
           set -eu
           pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          test "$(git rev-parse "v$pkgver^{commit}")" = "$GITHUB_SHA"
+          git rev-parse -q --verify "refs/tags/v$pkgver" >/dev/null
+          changed=$(git diff --name-only "v$pkgver" "$GITHUB_SHA" -- . ':(exclude)packaging')
+          if [ -n "$changed" ]; then
+            echo "the tag v$pkgver differs from this commit outside packaging/:" >&2
+            printf '%s\n' "$changed" >&2
+            exit 1
+          fi

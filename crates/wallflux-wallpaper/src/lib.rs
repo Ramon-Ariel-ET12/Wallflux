@@ -374,6 +374,12 @@ impl Engine {
     ///
     /// A target whose previous transition was interrupted is repainted even
     /// though `shown` already names it: the screen only holds a partial blend.
+    ///
+    /// An event-driven pass (`effect: None`) cuts, it does not replay the
+    /// configured transition: on a workspace switch the compositor is already
+    /// animating that change, so our own slide would show the same switch a
+    /// second time once the workspace had been replaced. The configured
+    /// transition belongs to an explicit `set`, where nothing else animates.
     pub fn repaint_active(
         &self,
         active: &[(String, i32)],
@@ -406,7 +412,9 @@ impl Engine {
                         dir,
                         effect.is_some()
                     ));
-                    let eff = effect.unwrap_or_else(|| self.effect());
+                    // A switch is animated by the compositor; replaying our own
+                    // transition here is the "extra slide after the swap".
+                    let eff = effect.unwrap_or(transition::Effect::Cut);
                     if let Err(e) = self.present_directed(name, Some(&ws), &path, eff, dir) {
                         debug_log(&format!("apply_current: present failed: {e}"));
                     } else {
@@ -1274,6 +1282,66 @@ mod tests {
         );
         let last = locks::lock(&backend.shown).last().cloned().unwrap();
         assert_eq!(&last[0..4], &[40, 40, 200, 255], "partial frame left");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Hyprland animates the workspace change itself; replaying the configured
+    /// transition on top of it shows the same switch twice ("an extra slide
+    /// after the workspace already swapped").
+    #[test]
+    fn a_workspace_switch_cuts_instead_of_replaying_the_transition() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct Counter(AtomicUsize);
+        impl SurfaceBackend for Counter {
+            fn name(&self) -> &'static str {
+                "counter"
+            }
+            fn available(&self) -> bool {
+                true
+            }
+            fn show(&self, _monitor: &str, _frame: &[u8], _width: u32, _height: u32) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("wf-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let backend = Arc::new(Counter(AtomicUsize::new(0)));
+        let eng = Engine::open(
+            &dir,
+            dir.join("posters"),
+            Arc::new(NullPlayer {
+                present: true,
+                ..Default::default()
+            }),
+            backend.clone(),
+        )
+        .unwrap();
+        eng.set_effect(transition::Effect::Slide);
+        eng.set_transition_ms(1200);
+        let a = dir.join("ws1.png");
+        let b = dir.join("ws2.png");
+        png(&a, [200, 30, 30]);
+        png(&b, [30, 30, 200]);
+        eng.set_wallpaper("DP-1", "1", &a.to_string_lossy())
+            .unwrap();
+        eng.set_wallpaper("DP-1", "2", &b.to_string_lossy())
+            .unwrap();
+        let explicit = backend.0.load(Ordering::SeqCst);
+        assert!(
+            explicit > 2,
+            "an explicit set must still animate with the configured transition"
+        );
+
+        // Workspace 2 was the last one set; switching to 1 is event-driven.
+        let painted = eng.apply_current_known(&[("DP-1".into(), 1)]);
+        assert_eq!(painted, vec![("DP-1".to_string(), 1)]);
+        assert_eq!(
+            backend.0.load(Ordering::SeqCst) - explicit,
+            1,
+            "a workspace switch must cut, not replay the slide"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

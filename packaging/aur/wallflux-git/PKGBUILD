@@ -12,7 +12,7 @@ _gh="Ramon-Ariel-ET12"
 _repo="https://github.com/${_gh}/Wallflux"
 
 pkgname=wallflux-git
-pkgver=0.2.0.r0.gf3f4cdc
+pkgver=0.2.1.r0.g0000000
 pkgrel=1
 pkgdesc="Wallpaper painter, palette and template engine for wlroots compositors (git)"
 arch=('x86_64')
@@ -37,9 +37,13 @@ b2sums=('SKIP')
 
 pkgver() {
   cd Wallflux
-  git describe --long --tags --abbrev=7 2>/dev/null \
-    | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' \
-    || printf 'r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  # A shallow clone or a tag-less branch has nothing to describe; fall back to
+  # the commit count instead of emitting an empty version (makepkg rejects it).
+  if git describe --long --tags --abbrev=7 >/dev/null 2>&1; then
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  else
+    printf 'r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  fi
 }
 
 build() {
