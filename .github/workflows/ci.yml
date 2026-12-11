@@ -171,6 +171,21 @@ jobs:
             echo "::notice title=release-assets::wallflux-bin checksum is still SKIP; run packaging/release.sh for this tree and publish the asset to enable this job."
           fi
 
+      # A version bump that forgets to reset the checksum would download the
+      # previous release's asset, or 404 on a release that does not exist. Name
+      # the mistake instead of failing the download.
+      - name: The checksum has a published tag to belong to
+        if: steps.meta.outputs.published == 'true'
+        run: |
+          set -eu
+          pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if ! git rev-parse -q --verify "refs/tags/v$pkgver" >/dev/null; then
+            echo "wallflux-bin has a checksum but v$pkgver is not tagged." >&2
+            echo "Reset sha256sums to SKIP when bumping the version, and fill it" >&2
+            echo "with packaging/release.sh once the tag is released." >&2
+            exit 1
+          fi
+
       - name: Download the published asset
         if: steps.meta.outputs.published == 'true'
         run: |

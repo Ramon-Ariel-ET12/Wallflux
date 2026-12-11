@@ -38,7 +38,9 @@ install=wallflux.install
 
 _asset="wallflux-$pkgver-x86_64.tar.zst"
 source=("$_repo/releases/download/v$pkgver/$_asset")
-sha256sums=('aaef513e02897e1179a6c9604e4f066f4651cdb8e6bb5957a9d0c06d4e236f20')
+# `SKIP` until the asset for *this* pkgver is published: a version bump must
+# reset it, and `packaging/release.sh` fills it for the tagged tree.
+sha256sums=('SKIP')
 
 check() {
   # The tarball is unpacked into $srcdir; the binary and the package must agree
