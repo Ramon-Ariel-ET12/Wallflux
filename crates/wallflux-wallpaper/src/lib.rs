@@ -225,6 +225,9 @@ pub struct Engine {
     player: Arc<dyn Player>,
     backend: Arc<dyn SurfaceBackend>,
     effect: std::sync::Mutex<transition::Effect>,
+    /// Effect for an event-driven repaint (a workspace switch), which is not
+    /// the configured wallpaper-change transition.
+    switch_effect: std::sync::Mutex<transition::Effect>,
     /// Switch animation length in milliseconds.
     duration_ms: std::sync::Mutex<u64>,
     /// Known output sizes (pixels). Refreshed from the compositor;
@@ -272,6 +275,7 @@ impl Engine {
             player,
             backend,
             effect: std::sync::Mutex::new(transition::Effect::Slide),
+            switch_effect: std::sync::Mutex::new(transition::Effect::Fade),
             duration_ms: std::sync::Mutex::new(transition::DEFAULT_DURATION_MS),
             sizes: std::sync::Mutex::new(HashMap::new()),
             frame_cache: std::sync::Mutex::new(Bounded::new(FRAME_CACHE_CAP)),
@@ -412,9 +416,9 @@ impl Engine {
                         dir,
                         effect.is_some()
                     ));
-                    // A switch is animated by the compositor; replaying our own
+                    // A switch has its own effect: replaying the wallpaper-change
                     // transition here is the "extra slide after the swap".
-                    let eff = effect.unwrap_or(transition::Effect::Cut);
+                    let eff = effect.unwrap_or_else(|| self.switch_effect());
                     if let Err(e) = self.present_directed(name, Some(&ws), &path, eff, dir) {
                         debug_log(&format!("apply_current: present failed: {e}"));
                     } else {
@@ -480,6 +484,15 @@ impl Engine {
     pub fn request_repaint(&self) {
         self.paint_gen
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Effect used when the compositor reports a workspace change.
+    pub fn set_switch_effect(&self, effect: transition::Effect) {
+        *locks::lock(&self.switch_effect) = effect;
+    }
+
+    pub fn switch_effect(&self) -> transition::Effect {
+        *locks::lock(&self.switch_effect)
     }
 
     pub fn set_effect(&self, effect: transition::Effect) {
@@ -882,6 +895,7 @@ mod tests {
         )
         .unwrap();
         eng.set_effect(transition::Effect::Cut); // keep tests fast
+        eng.set_switch_effect(transition::Effect::Cut);
         (eng, backend)
     }
 
@@ -1285,11 +1299,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Hyprland animates the workspace change itself; replaying the configured
-    /// transition on top of it shows the same switch twice ("an extra slide
-    /// after the workspace already swapped").
+    /// A workspace switch has its own transition. Replaying the configured
+    /// wallpaper-change transition is the "extra slide after the swap"; the
+    /// switch effect is independent and defaults to a cross-fade.
     #[test]
-    fn a_workspace_switch_cuts_instead_of_replaying_the_transition() {
+    fn a_workspace_switch_uses_the_switch_transition() {
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         struct Counter(AtomicUsize);
@@ -1335,12 +1349,24 @@ mod tests {
         );
 
         // Workspace 2 was the last one set; switching to 1 is event-driven.
+        eng.set_switch_effect(transition::Effect::Slide);
+        let before = backend.0.load(Ordering::SeqCst);
         let painted = eng.apply_current_known(&[("DP-1".into(), 1)]);
         assert_eq!(painted, vec![("DP-1".to_string(), 1)]);
+        assert!(
+            backend.0.load(Ordering::SeqCst) - before > 1,
+            "the switch transition must run even though `transition` is separate"
+        );
+
+        // `none` on a switch snaps: one frame, no animation.
+        eng.set_effect(transition::Effect::Slide);
+        eng.set_switch_effect(transition::Effect::Cut);
+        let before = backend.0.load(Ordering::SeqCst);
+        eng.apply_current_known(&[("DP-1".into(), 2)]);
         assert_eq!(
-            backend.0.load(Ordering::SeqCst) - explicit,
+            backend.0.load(Ordering::SeqCst) - before,
             1,
-            "a workspace switch must cut, not replay the slide"
+            "switch_transition = none must cut"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

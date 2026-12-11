@@ -112,7 +112,7 @@ struct Inner {
     /// Animation settings last applied to the engine, so a reload only
     /// re-applies them when the file actually changed (a runtime
     /// `wallpaper transition` choice must survive an unrelated reload).
-    applied_anim: Mutex<(TransitionKind, u64)>,
+    applied_anim: Mutex<(TransitionKind, TransitionKind, u64)>,
     /// Last reported compositor availability, to publish transitions only.
     backend_was_degraded: AtomicBool,
     /// The worker thread, observed on shutdown so it does not paint after the
@@ -149,6 +149,7 @@ impl Pipeline {
         .map_err(|e| e.to_string())?;
         engine.refresh_sizes();
         engine.set_effect(effect_for(config.wallpaper.transition));
+        engine.set_switch_effect(effect_for(config.wallpaper.switch_transition));
         engine.set_transition_ms(config.wallpaper.duration_ms);
         engine.preload_all(config.wallpaper.preload_threads);
 
@@ -164,7 +165,11 @@ impl Pipeline {
             publish_lock: Mutex::new(()),
             variant_override: Mutex::new(variant_override),
             known_monitors: Mutex::new(known_monitors),
-            applied_anim: Mutex::new((config.wallpaper.transition, config.wallpaper.duration_ms)),
+            applied_anim: Mutex::new((
+                config.wallpaper.transition,
+                config.wallpaper.switch_transition,
+                config.wallpaper.duration_ms,
+            )),
             worker: Mutex::new(None),
             stopping: AtomicBool::new(false),
         });
@@ -488,11 +493,16 @@ impl Pipeline {
         *wallflux_wallpaper::locks::lock(&self.inner.config) = config.clone();
         // Only when the file actually changed: a reload for an unrelated key
         // must not undo a transition picked at runtime through the CLI.
-        let wanted = (config.wallpaper.transition, config.wallpaper.duration_ms);
+        let wanted = (
+            config.wallpaper.transition,
+            config.wallpaper.switch_transition,
+            config.wallpaper.duration_ms,
+        );
         let mut applied = wallflux_wallpaper::locks::lock(&self.inner.applied_anim);
         if *applied != wanted {
             self.inner.engine.set_effect(effect_for(wanted.0));
-            self.inner.engine.set_transition_ms(wanted.1);
+            self.inner.engine.set_switch_effect(effect_for(wanted.1));
+            self.inner.engine.set_transition_ms(wanted.2);
             *applied = wanted;
         }
     }

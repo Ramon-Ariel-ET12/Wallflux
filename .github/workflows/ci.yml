@@ -121,8 +121,10 @@ jobs:
         working-directory: /
         run: |
           set -eu
-          bin_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-bin/*.pkg.tar.zst)
-          git_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-git/*.pkg.tar.zst)
+          # A makepkg `debug` split produces a second package; install only the
+          # real one.
+          bin_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-bin/*.pkg.tar.zst | grep -v -- '-debug-' | head -n 1)
+          git_pkg=$(ls "${GITHUB_WORKSPACE}"/packaging/aur/wallflux-git/*.pkg.tar.zst | grep -v -- '-debug-' | head -n 1)
           pacman -U --noconfirm "$bin_pkg"
           pacman -Q wallflux-bin
           wallflux --version
