@@ -331,7 +331,11 @@ fn load_config(override_: Option<&Path>) -> Result<(Config, PathBuf), i32> {
 
 fn request_mode(text: Option<&str>, config: &Config) -> Result<RequestedMode, i32> {
     match text {
-        None => Ok(app::variant_mode(config)),
+        // No flag: whatever the daemon would use, including an explicit
+        // `wallflux theme set light|dark` recorded in the state file. Otherwise
+        // `palette generate` would flip the variant back on every workspace
+        // switch while the daemon keeps the chosen one.
+        None => Ok(persisted_mode().unwrap_or_else(|| app::variant_mode(config))),
         Some(text) => match wallflux_colors::Mode::parse(text) {
             Some(wallflux_colors::Mode::Dark) => Ok(RequestedMode::Dark),
             Some(wallflux_colors::Mode::Light) => Ok(RequestedMode::Light),
@@ -340,6 +344,16 @@ fn request_mode(text: Option<&str>, config: &Config) -> Result<RequestedMode, i3
                 Err(EXIT_USAGE)
             }
         },
+    }
+}
+
+/// The variant override persisted by `wallflux theme set`, if any.
+fn persisted_mode() -> Option<RequestedMode> {
+    let state = crate::state::AppliedState::load(&paths::state_path()).ok()?;
+    match state.variant_override.as_deref() {
+        Some("light") => Some(RequestedMode::Light),
+        Some("dark") => Some(RequestedMode::Dark),
+        _ => None,
     }
 }
 

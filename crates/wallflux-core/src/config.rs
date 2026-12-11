@@ -114,12 +114,6 @@ pub struct WallpaperSection {
     /// Decode threads at startup. 0 = one per CPU.
     pub preload_threads: usize,
     pub transition: TransitionKind,
-    /// Animation used when the active workspace changes.
-    ///
-    /// Separate from `transition`: a slide competes with the compositor's own
-    /// workspace motion (and, when the switch is instant, reads as a second
-    /// switch), so a cross-fade is the default there. `none` snaps.
-    pub switch_transition: TransitionKind,
     /// Animation length in milliseconds (clamped to 50..2000).
     pub duration_ms: u64,
 }
@@ -130,7 +124,6 @@ impl Default for WallpaperSection {
             dir: None,
             preload_threads: 0,
             transition: TransitionKind::default(),
-            switch_transition: TransitionKind::Fade,
             // `derive(Default)` would give 0 and the engine would clamp that to
             // 50 ms, so a config file without the key would animate at the
             // floor instead of the documented default.
@@ -410,20 +403,6 @@ impl Config {
                 ),
             }
         }
-        if let Some(v) = env("WALLFLUX_SWITCH_TRANSITION") {
-            match TransitionKind::parse(&v) {
-                Some(kind) => {
-                    self.wallpaper.switch_transition = kind;
-                    self.provenance
-                        .env_keys
-                        .insert("wallpaper.switch_transition".into());
-                }
-                None => eprintln!(
-                    "wallflux: ignoring WALLFLUX_SWITCH_TRANSITION={v:?} \
-                     (expected slide|fade|none)"
-                ),
-            }
-        }
         if let Some(v) = env("WALLFLUX_VARIANT_MODE") {
             match VariantMode::parse(&v) {
                 Some(mode) => {
@@ -470,10 +449,6 @@ impl Config {
         put(
             "wallpaper.transition",
             self.wallpaper.transition.as_str().to_string(),
-        );
-        put(
-            "wallpaper.switch_transition",
-            self.wallpaper.switch_transition.as_str().to_string(),
         );
         put(
             "palette.scheme",
@@ -567,15 +542,6 @@ mod tests {
     fn partial_sections_keep_documented_defaults() {
         let cfg: Config = toml::from_str("[wallpaper]\ntransition = \"fade\"\n").unwrap();
         assert_eq!(cfg.wallpaper.transition, TransitionKind::Fade);
-        // A switch is not a wallpaper change: its default is a cross-fade, not
-        // the configured slide, so the two animations cannot run as one switch.
-        assert_eq!(cfg.wallpaper.switch_transition, TransitionKind::Fade);
-
-        let cfg: Config =
-            toml::from_str("[wallpaper]\ntransition = \"slide\"\nswitch_transition = \"none\"\n")
-                .unwrap();
-        assert_eq!(cfg.wallpaper.transition, TransitionKind::Slide);
-        assert_eq!(cfg.wallpaper.switch_transition, TransitionKind::None);
         assert_eq!(cfg.wallpaper.duration_ms, 200);
         assert!(cfg.palette.cache);
         assert_eq!(cfg.palette.contrast, 0.0);

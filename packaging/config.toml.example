@@ -12,10 +12,6 @@
 # dir = "~/.config/wallflux/wallpapers"   # default: $XDG_CONFIG_HOME/wallflux/wallpapers
 preload_threads = 0       # 0 = one per CPU
 transition = "slide"      # slide | fade | none (alias: cut)
-# Animation when the active workspace changes. Kept separate from `transition`:
-# a slide competes with the compositor's own workspace motion (and, when the
-# switch is instant, reads as a second switch), so a cross-fade is the default.
-switch_transition = "fade"   # slide | fade | none
 duration_ms = 200         # animation length, 50..2000 ms
 
 [palette]

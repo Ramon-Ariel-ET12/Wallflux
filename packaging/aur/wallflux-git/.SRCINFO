@@ -1,6 +1,6 @@
 pkgbase = wallflux-git
 	pkgdesc = Wallpaper painter, palette and template engine for wlroots compositors (git)
-	pkgver = 0.2.2.r0.g0000000
+	pkgver = 0.2.3.r0.g0000000
 	pkgrel = 1
 	url = https://github.com/Ramon-Ariel-ET12/Wallflux
 	install = wallflux.install

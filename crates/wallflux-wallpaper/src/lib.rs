@@ -225,9 +225,6 @@ pub struct Engine {
     player: Arc<dyn Player>,
     backend: Arc<dyn SurfaceBackend>,
     effect: std::sync::Mutex<transition::Effect>,
-    /// Effect for an event-driven repaint (a workspace switch), which is not
-    /// the configured wallpaper-change transition.
-    switch_effect: std::sync::Mutex<transition::Effect>,
     /// Switch animation length in milliseconds.
     duration_ms: std::sync::Mutex<u64>,
     /// Known output sizes (pixels). Refreshed from the compositor;
@@ -275,7 +272,6 @@ impl Engine {
             player,
             backend,
             effect: std::sync::Mutex::new(transition::Effect::Slide),
-            switch_effect: std::sync::Mutex::new(transition::Effect::Fade),
             duration_ms: std::sync::Mutex::new(transition::DEFAULT_DURATION_MS),
             sizes: std::sync::Mutex::new(HashMap::new()),
             frame_cache: std::sync::Mutex::new(Bounded::new(FRAME_CACHE_CAP)),
@@ -416,9 +412,12 @@ impl Engine {
                         dir,
                         effect.is_some()
                     ));
-                    // A switch has its own effect: replaying the wallpaper-change
-                    // transition here is the "extra slide after the swap".
-                    let eff = effect.unwrap_or_else(|| self.switch_effect());
+                    // One transition for both paths: an explicit set and a
+                    // workspace switch use the same configured effect. A switch
+                    // must still be a single paint — a second paint (a client
+                    // re-applying the palette through `set`) is what used to
+                    // replay the transition after the workspace had changed.
+                    let eff = effect.unwrap_or_else(|| self.effect());
                     if let Err(e) = self.present_directed(name, Some(&ws), &path, eff, dir) {
                         debug_log(&format!("apply_current: present failed: {e}"));
                     } else {
@@ -484,15 +483,6 @@ impl Engine {
     pub fn request_repaint(&self) {
         self.paint_gen
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    /// Effect used when the compositor reports a workspace change.
-    pub fn set_switch_effect(&self, effect: transition::Effect) {
-        *locks::lock(&self.switch_effect) = effect;
-    }
-
-    pub fn switch_effect(&self) -> transition::Effect {
-        *locks::lock(&self.switch_effect)
     }
 
     pub fn set_effect(&self, effect: transition::Effect) {
@@ -895,7 +885,6 @@ mod tests {
         )
         .unwrap();
         eng.set_effect(transition::Effect::Cut); // keep tests fast
-        eng.set_switch_effect(transition::Effect::Cut);
         (eng, backend)
     }
 
@@ -1299,11 +1288,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A workspace switch has its own transition. Replaying the configured
-    /// wallpaper-change transition is the "extra slide after the swap"; the
-    /// switch effect is independent and defaults to a cross-fade.
+    /// A workspace switch uses the configured transition, like an explicit set.
+    /// What it must not do is paint twice: a client that re-applies the same
+    /// image through `set` used to replay the animation after the swap.
     #[test]
-    fn a_workspace_switch_uses_the_switch_transition() {
+    fn a_workspace_switch_uses_the_configured_transition_once() {
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         struct Counter(AtomicUsize);
@@ -1349,24 +1338,28 @@ mod tests {
         );
 
         // Workspace 2 was the last one set; switching to 1 is event-driven.
-        eng.set_switch_effect(transition::Effect::Slide);
         let before = backend.0.load(Ordering::SeqCst);
         let painted = eng.apply_current_known(&[("DP-1".into(), 1)]);
         assert_eq!(painted, vec![("DP-1".to_string(), 1)]);
         assert!(
             backend.0.load(Ordering::SeqCst) - before > 1,
-            "the switch transition must run even though `transition` is separate"
+            "a switch animates with the configured transition"
         );
 
-        // `none` on a switch snaps: one frame, no animation.
-        eng.set_effect(transition::Effect::Slide);
-        eng.set_switch_effect(transition::Effect::Cut);
+        // A second pass for the same workspace is a no-op: that is what a client
+        // re-applying the palette used to turn into an extra slide.
+        let before = backend.0.load(Ordering::SeqCst);
+        assert!(eng.apply_current_known(&[("DP-1".into(), 1)]).is_empty());
+        assert_eq!(backend.0.load(Ordering::SeqCst), before);
+
+        // `transition = none` snaps: one frame, no animation.
+        eng.set_effect(transition::Effect::Cut);
         let before = backend.0.load(Ordering::SeqCst);
         eng.apply_current_known(&[("DP-1".into(), 2)]);
         assert_eq!(
             backend.0.load(Ordering::SeqCst) - before,
             1,
-            "switch_transition = none must cut"
+            "transition = none must cut"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

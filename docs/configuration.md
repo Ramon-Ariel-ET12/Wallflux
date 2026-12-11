@@ -18,7 +18,6 @@ relative path is resolved against the directory holding `config.toml`.
 # dir = "~/.config/wallflux/wallpapers"   # assignment files, one per monitor
 preload_threads = 0                       # 0 = one per CPU
 transition = "slide"                      # slide | fade | none (alias: cut)
-switch_transition = "fade"                # animation when the workspace changes
 duration_ms = 200                         # 50..2000 ms
 
 [palette]
@@ -56,20 +55,18 @@ An explicit `wallflux theme set dark|light` (served by the daemon) overrides
 |---|---|
 | `WALLFLUX_CONFIG` | Configuration file path. |
 | `WALLFLUX_TRANSITION` | `slide` \| `fade` \| `none` (alias `cut`). |
-| `WALLFLUX_SWITCH_TRANSITION` | transition for a workspace change (default `fade`). |
 | `WALLFLUX_VARIANT_MODE` | `auto` \| `dark` \| `light`. |
 | `WALLFLUX_WALLPAPER_DIR` | Wallpapers directory. |
 | `WALLFLUX_TEMPLATES_DIR` | User template directory. |
 | `WALLFLUX_SYSTEM_TEMPLATES_DIR` | Colon-separated list that replaces the system template directories (for unpackaged installs). |
 | `WALLFLUX_DEBUG` | Trace engine decisions on stderr. |
 
-`transition` animates an explicit change (`wallflux set`, a preview); a
-workspace switch uses `switch_transition`. They are separate because the
-compositor animates the switch: replaying the wallpaper-change animation there
-shows the same switch twice (a slide after the workspace has already changed),
-while a cross-fade reads as the background following the switch. Set
-`switch_transition = "none"` to snap, or `"slide"` if your compositor switches
-without an animation of its own.
+`transition` is the animation of every paint: an explicit `wallflux set`, a
+preview, and a workspace switch. One switch is one paint — a client that
+re-applies the palette by calling `set` again would replay the animation after
+the workspace had changed, so the palette has to be regenerated with
+`wallflux palette generate`, which writes the JSON and templates without
+painting.
 
 `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_DIRS` and `XDG_RUNTIME_DIR` are
 honoured as usual (the system template directories come from `XDG_DATA_DIRS`,
